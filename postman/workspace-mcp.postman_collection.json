@@ -22,8 +22,8 @@
         "method": "POST",
         "header": [
           {
-            "key": "Authorization",
-            "value": "Bearer {{mcpToken}}",
+            "key": "X-Workspace-MCP-Token",
+            "value": "{{mcpToken}}",
             "type": "text"
           },
           {
@@ -57,8 +57,8 @@
         "method": "POST",
         "header": [
           {
-            "key": "Authorization",
-            "value": "Bearer {{mcpToken}}",
+            "key": "X-Workspace-MCP-Token",
+            "value": "{{mcpToken}}",
             "type": "text"
           },
           {
@@ -92,8 +92,8 @@
         "method": "POST",
         "header": [
           {
-            "key": "Authorization",
-            "value": "Bearer {{mcpToken}}",
+            "key": "X-Workspace-MCP-Token",
+            "value": "{{mcpToken}}",
             "type": "text"
           },
           {
@@ -131,8 +131,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -166,8 +166,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -201,8 +201,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -236,8 +236,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -271,8 +271,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -306,8 +306,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -341,8 +341,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -376,8 +376,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {
@@ -411,8 +411,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "Authorization",
-                "value": "Bearer {{mcpToken}}",
+                "key": "X-Workspace-MCP-Token",
+                "value": "{{mcpToken}}",
                 "type": "text"
               },
               {

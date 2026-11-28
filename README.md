@@ -62,7 +62,7 @@ Configuración conceptual del servidor:
     "url": "http://host.docker.internal:3020/mcp",
     "auth": null,
     "headers": {
-      "Authorization": "Bearer <WORKSPACE_MCP_TOKEN>"
+      "X-Workspace-MCP-Token": "<WORKSPACE_MCP_TOKEN>"
     },
     "optional": true
   }
@@ -93,7 +93,7 @@ Por defecto escucha en `127.0.0.1:3020`. Para producción, usar `npm run build` 
 - Solo se puede acceder a `WORKSPACE_MCP_ROOTS`. Las rutas que salen de esas raíces mediante `..` o symlinks/junctions se rechazan.
 - Secretos bloqueados para lectura y escritura: `.env`, `.env.*` (salvo `.env.example`), `*.pem`, `*.key`, `*.pfx`, `*.p12`, `id_rsa*` y `.npmrc`.
 - No escribe dentro de `.git`; búsquedas y listados omiten directorios como `node_modules`, `.git` y `dist`.
-- `/mcp` exige `Authorization: Bearer <WORKSPACE_MCP_TOKEN>`. Usá un secreto aleatorio de al menos 24 caracteres y no lo compartas.
+- `/mcp` exige `X-Workspace-MCP-Token: <WORKSPACE_MCP_TOKEN>`; no usa el Bearer de Agent Runtime. Usá un secreto aleatorio de al menos 24 caracteres y no lo compartas.
 - El puerto Docker se publica solo en loopback (`127.0.0.1`). Para acceso remoto, usa un proxy con TLS, autenticación y reglas de red adecuadas.
 - `run_terminal` ejecuta comandos arbitrarios con los permisos del proceso dentro del contenedor. Está deshabilitada por defecto; si se activa, el proceso puede acceder a los montajes disponibles en el contenedor.
 - El login local es para un propietario configurado por entorno, no un sistema multiusuario. Las sesiones duran 8 horas, se guardan en memoria y se invalidan al reiniciar.
