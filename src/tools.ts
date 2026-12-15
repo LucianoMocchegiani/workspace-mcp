@@ -5,6 +5,7 @@ import picomatch from 'picomatch';
 import { config } from './config.js';
 import { displayPath, isSecretFile, PathError, resolveAllowed, SKIP_DIRS } from './paths.js';
 import { walkFiles } from './walk.js';
+import { escapeTerminalOutput } from './terminal-output.js';
 
 const MAX_READ_BYTES = 2 * 1024 * 1024;
 const DEFAULT_READ_LINES = 400;
@@ -123,8 +124,8 @@ export async function runTerminal(command: string, inputCwd?: string, timeoutMs 
         `$ ${command}`,
         `directorio: ${displayPath(cwd)}`,
         status,
-        stdout.length ? `stdout:\n${stdout.join('')}` : '',
-        stderr.length ? `stderr:\n${stderr.join('')}` : '',
+        stdout.length ? `stdout:\n${escapeTerminalOutput(stdout.join(''))}` : '',
+        stderr.length ? `stderr:\n${escapeTerminalOutput(stderr.join(''))}` : '',
         truncated ? `\n… salida truncada en ${MAX_TERMINAL_OUTPUT_BYTES} bytes` : '',
       ].filter(Boolean).join('\n');
       resolve(output);

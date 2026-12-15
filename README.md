@@ -15,6 +15,8 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 | `edit_file` | Reemplaza texto exacto (no se registra en solo lectura) |
 | `internet_search` | Busca en Brave Search; requiere API key |
 | `run_terminal` | Ejecuta un comando único; requiere habilitación explícita |
+| `browser_open`, `browser_screenshot`, `browser_key_down`, `browser_key_up`, `browser_tap_key` | Abre una web local permitida, devuelve capturas y permite jugar con teclado; `browser_tap_key` mantiene una tecla entre 1 y 2000 ms y la libera automáticamente |
+| `browser_reload`, `browser_errors`, `browser_close` | Recarga, consulta errores de consola y cierra el navegador |
 
 En Agent Runtime, con el identificador de servidor `workspace`, las herramientas aparecen como `workspace__read_file`, etc.
 
@@ -37,6 +39,17 @@ docker compose logs -f workspace-mcp
 ```
 
 La carpeta de `WORKSPACE_MCP_WORKSPACE` es el único volumen del host montado dentro del contenedor, en `/workspace`. Compose configura `/workspace` como raíz permitida. No se publica el contenido del disco fuera de esa carpeta.
+
+Para habilitar el navegador, configurá `WORKSPACE_MCP_ENABLE_BROWSER=true` y una lista exacta de orígenes en `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS` (separados por `;`). Con Docker Desktop, el frontend del juego puede ser `http://host.docker.internal:5173`; agregá también el origen/puerto del servidor WebSocket si es distinto. Reconstruí el servicio:
+
+```powershell
+# En .env:
+# WORKSPACE_MCP_ENABLE_BROWSER=true
+# WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS=http://host.docker.internal:5173;http://host.docker.internal:8080
+docker compose up -d --build --force-recreate workspace-mcp
+```
+
+Desde Runtime, usá `browser_open` y luego `browser_screenshot`; `browser_key_down`/`browser_key_up` mantienen y liberan controles, y `browser_tap_key` hace una pulsación acotada que siempre se libera automáticamente. Abrí el juego también en tu navegador para entrar como segundo jugador. Solo se permite navegar/cargar recursos en los orígenes listados. El navegador es headless y no comparte la sesión ni las cookies de tu navegador personal.
 
 Para habilitar comandos de terminal, configurá `WORKSPACE_MCP_ENABLE_TERMINAL=true` en `.env` y recreá el servicio:
 
@@ -81,6 +94,7 @@ La modalidad nativa es útil para desarrollo. En este caso, las raíces permitid
 
 ```powershell
 npm install
+npx playwright install chromium
 Copy-Item .env.example .env
 # Configurar WORKSPACE_MCP_ROOTS y WORKSPACE_MCP_TOKEN en .env.
 npm run dev
@@ -96,6 +110,7 @@ Por defecto escucha en `127.0.0.1:3020`. Para producción, usar `npm run build` 
 - `/mcp` exige `X-Workspace-MCP-Token: <WORKSPACE_MCP_TOKEN>`; no usa el Bearer de Agent Runtime. Usá un secreto aleatorio de al menos 24 caracteres y no lo compartas.
 - El puerto Docker se publica solo en loopback (`127.0.0.1`). Para acceso remoto, usa un proxy con TLS, autenticación y reglas de red adecuadas.
 - `run_terminal` ejecuta comandos arbitrarios con los permisos del proceso dentro del contenedor. Está deshabilitada por defecto; si se activa, el proceso puede acceder a los montajes disponibles en el contenedor.
+- Playwright está deshabilitado por defecto; al habilitarlo, la navegación y las solicitudes HTTP/WebSocket se restringen a los orígenes exactos configurados. Abrir el navegador solo para servicios de confianza.
 - El login local es para un propietario configurado por entorno, no un sistema multiusuario. Las sesiones duran 8 horas, se guardan en memoria y se invalidan al reiniciar.
 - `internet_search` consulta Brave; sus resultados son contenido externo no confiable.
 - Los comandos tienen un timeout máximo de 120 segundos y la salida se limita a 64 KiB.

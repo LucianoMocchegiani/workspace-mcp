@@ -18,6 +18,7 @@ import {
   writeTextFile,
 } from './tools.js';
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
+import { browserErrors, closeBrowser, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey } from './browser.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -133,6 +134,65 @@ function registerTools(server: McpServer): void {
 
   if (config.readOnly) {
     return;
+  }
+
+  if (config.browserEnabled) {
+    server.registerTool(
+      'browser_open',
+      {
+        description: 'Abre una URL de un origen local explícitamente autorizado; la página y sus requests quedan limitados a esos orígenes.',
+        inputSchema: z.object({ url: z.string().url() }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) => run('browser_open', args.url, () => openBrowserPage(args.url)),
+    );
+    server.registerTool(
+      'browser_screenshot',
+      { description: 'Captura la página actual y devuelve la imagen PNG.', inputSchema: z.object({}), annotations: readOnly },
+      async () => {
+        try {
+          const data = await screenshot();
+          return { content: [{ type: 'image' as const, data, mimeType: 'image/png' as const }] };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return { content: [{ type: 'text' as const, text: message }], isError: true };
+        }
+      },
+    );
+    server.registerTool(
+      'browser_key_down',
+      { description: 'Mantiene una tecla presionada en la página (por ejemplo ArrowLeft, ArrowRight, Space, Shift o j).', inputSchema: z.object({ key: z.string().min(1).max(32) }), annotations: { readOnlyHint: false, openWorldHint: false } },
+      (args) => run('browser_key_down', args.key, () => keyDown(args.key)),
+    );
+    server.registerTool(
+      'browser_key_up',
+      { description: 'Libera una tecla previamente presionada.', inputSchema: z.object({ key: z.string().min(1).max(32) }), annotations: { readOnlyHint: false, openWorldHint: false } },
+      (args) => run('browser_key_up', args.key, () => keyUp(args.key)),
+    );
+    server.registerTool(
+      'browser_tap_key',
+      {
+        description: 'Pulsa una tecla durante un intervalo breve y la libera automáticamente (1–2000 ms).',
+        inputSchema: z.object({ key: z.string().min(1).max(32), duration_ms: z.number().int().min(1).max(2000) }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) => run('browser_tap_key', `${args.key} for ${args.duration_ms}ms`, () => tapKey(args.key, args.duration_ms)),
+    );
+    server.registerTool(
+      'browser_reload',
+      { description: 'Recarga la página abierta.', inputSchema: z.object({}), annotations: { readOnlyHint: false, openWorldHint: false } },
+      () => run('browser_reload', '', () => reloadBrowserPage()),
+    );
+    server.registerTool(
+      'browser_errors',
+      { description: 'Devuelve errores de consola y excepciones de la página desde la última consulta.', inputSchema: z.object({}), annotations: readOnly },
+      () => run('browser_errors', '', () => browserErrors()),
+    );
+    server.registerTool(
+      'browser_close',
+      { description: 'Cierra el navegador automatizado y libera sus recursos.', inputSchema: z.object({}), annotations: { readOnlyHint: false, openWorldHint: false } },
+      () => run('browser_close', '', () => closeBrowser()),
+    );
   }
 
   if (config.terminalEnabled) {
