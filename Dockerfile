@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM mcr.microsoft.com/playwright:v1.66.0-noble AS build
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ COPY tsconfig.json ./
 COPY src src
 RUN npm run build
 
-FROM node:24-alpine
+FROM mcr.microsoft.com/playwright:v1.66.0-noble
 
 WORKDIR /app
 

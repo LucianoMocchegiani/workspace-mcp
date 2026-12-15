@@ -87,6 +87,18 @@ function parseOwnerAuth(): WorkspaceMcpAuthConfig | null {
   return { username, password, principal: { userId, email, name } };
 }
 
+function parseBrowserOrigins(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return [...new Set(raw.split(';').map((item) => {
+    const value = item.trim();
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value || url.username || url.password) {
+      throw new Error(`Invalid WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS entry: ${value}`);
+    }
+    return url.origin;
+  }))];
+}
+
 export type WorkspaceMcpConfig = {
   /** Reales (symlinks resueltos). La primera es la base de las rutas relativas. */
   roots: string[];
@@ -95,6 +107,8 @@ export type WorkspaceMcpConfig = {
   ownerAuth: WorkspaceMcpAuthConfig | null;
   readOnly: boolean;
   terminalEnabled: boolean;
+  browserEnabled: boolean;
+  browserAllowedOrigins: string[];
   braveSearchApiKey?: string;
   host: string;
   port: number;
@@ -106,7 +120,13 @@ export const config: WorkspaceMcpConfig = {
   ownerAuth: parseOwnerAuth(),
   readOnly: parseBool(process.env.WORKSPACE_MCP_READ_ONLY, false),
   terminalEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_TERMINAL, false),
+  browserEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_BROWSER, false),
+  browserAllowedOrigins: parseBrowserOrigins(process.env.WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS),
   braveSearchApiKey: process.env.WORKSPACE_MCP_BRAVE_API_KEY?.trim() || undefined,
   host: process.env.WORKSPACE_MCP_HOST?.trim() || '127.0.0.1',
   port: parsePort(process.env.WORKSPACE_MCP_PORT),
 };
+
+if (config.browserEnabled && config.browserAllowedOrigins.length === 0) {
+  throw new Error('WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS is required when browser tools are enabled');
+}
