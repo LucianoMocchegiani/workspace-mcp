@@ -18,7 +18,7 @@ import {
   writeTextFile,
 } from './tools.js';
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
-import { browserErrors, closeBrowser, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey } from './browser.js';
+import { ariaSnapshot, browserErrors, clickElement, closeBrowser, extractPage, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey, typeInto } from './browser.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -187,6 +187,50 @@ function registerTools(server: McpServer): void {
       'browser_errors',
       { description: 'Devuelve errores de consola y excepciones de la página desde la última consulta.', inputSchema: z.object({}), annotations: readOnly },
       () => run('browser_errors', '', () => browserErrors()),
+    );
+    server.registerTool(
+      'browser_click',
+      {
+        description:
+          'Hace click en la página actual. Aceptá un selector CSS, texto visible exacto o aproximado, nombre de link/botón, o label/placeholder, con prefijo/sufijo "first" o "last".',
+        inputSchema: z.object({ target: z.string().min(1).describe('Selector CSS o texto visible; ej. "Iniciar sesión" o "last Enviar"') }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) => run('browser_click', args.target, () => clickElement(args.target)),
+    );
+    server.registerTool(
+      'browser_type',
+      {
+        description: 'Escribe texto en un campo (reemplaza el contenido) y opcionalmente pulsa Enter.',
+        inputSchema: z.object({
+          target: z.string().min(1).describe('Selector CSS o texto/label/placeholder del campo'),
+          text: z.string(),
+          submit: z.boolean().optional().describe('Pulsar Enter después de escribir'),
+        }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) => run('browser_type', args.target, () => typeInto(args.target, args.text, args.submit ?? false)),
+    );
+    server.registerTool(
+      'browser_extract',
+      {
+        description: 'Extrae texto, links o tablas de la página actual (más económico que una captura).',
+        inputSchema: z.object({
+          kind: z.enum(['text', 'links', 'tables']).describe('Qué extraer'),
+          selector: z.string().optional().describe('Selector CSS (default: body)'),
+        }),
+        annotations: readOnly,
+      },
+      (args) => run('browser_extract', args.kind, () => extractPage(args.selector ?? '', args.kind)),
+    );
+    server.registerTool(
+      'browser_axtree',
+      {
+        description: 'Snapshot de accesibilidad como texto: roles, nombres y estado de los elementos de la página.',
+        inputSchema: z.object({}),
+        annotations: readOnly,
+      },
+      () => run('browser_axtree', '', () => ariaSnapshot()),
     );
     server.registerTool(
       'browser_close',

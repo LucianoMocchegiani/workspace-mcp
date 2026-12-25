@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import { config } from './config.js';
 import { isBrowserUrlAllowed } from './browser-security.js';
 
@@ -80,6 +80,86 @@ export async function reloadBrowserPage(): Promise<string> {
 export async function browserErrors(): Promise<string> {
   const result = errors.splice(0).slice(-50);
   return result.length ? result.join('\n') : 'Sin errores de consola registrados.';
+}
+
+export function parseTarget(raw: string): { text: string; last: boolean } {
+  const trimmed = raw.trim();
+  const prefix = trimmed.match(/^(first|last)\s+(.+)$/i);
+  if (prefix) return { text: prefix[2], last: prefix[1].toLowerCase() === 'last' };
+  const suffix = trimmed.match(/^(.+?)\s+(first|last)$/i);
+  if (suffix) return { text: suffix[1], last: suffix[2].toLowerCase() === 'last' };
+  return { text: trimmed, last: false };
+}
+
+async function pickVisible(locator: Locator, last: boolean): Promise<Locator | undefined> {
+  const count = await locator.count().catch(() => 0);
+  for (let i = 0; i < count; i++) {
+    const item = locator.nth(last ? count - 1 - i : i);
+    if ((await item.isVisible().catch(() => false)) && (await item.isEnabled().catch(() => false))) return item;
+  }
+  return undefined;
+}
+
+/** Prueba selector CSS → texto exacto → rol link/button → label/placeholder → texto parcial. */
+async function resolveTarget(current: Page, raw: string): Promise<Locator> {
+  const { text, last } = parseTarget(raw);
+  const candidates = [
+    () => current.locator(text),
+    () => current.getByText(text, { exact: true }),
+    () => current.getByRole('link', { name: text }),
+    () => current.getByRole('button', { name: text }),
+    () => current.getByLabel(text),
+    () => current.getByPlaceholder(text),
+    () => current.getByText(text),
+  ];
+  for (const make of candidates) {
+    const found = await pickVisible(make(), last);
+    if (found) return found;
+  }
+  throw new Error(`No encontré un elemento visible que coincida con "${raw}". Usá browser_axtree para ver la página.`);
+}
+
+export async function clickElement(raw: string): Promise<string> {
+  const current = await getPage();
+  await (await resolveTarget(current, raw)).click({ timeout: 10_000 });
+  return `Click en "${raw}" → ${current.url()}`;
+}
+
+export async function typeInto(raw: string, text: string, submit: boolean): Promise<string> {
+  const current = await getPage();
+  const target = await resolveTarget(current, raw);
+  await target.fill(text, { timeout: 10_000 });
+  if (submit) await target.press('Enter');
+  return `Texto escrito en "${raw}"${submit ? ' y Enter enviado' : ''}`;
+}
+
+export async function extractPage(selector: string, kind: 'text' | 'links' | 'tables'): Promise<string> {
+  const current = await getPage();
+  const root = selector ? current.locator(selector).first() : current.locator('body');
+  if (kind === 'links') {
+    const links = await root
+      .locator('a[href]')
+      .evaluateAll((els) => els.map((el) => `${(el.textContent ?? '').trim().slice(0, 80)} → ${(el as { href: string }).href}`));
+    return links.slice(0, 100).join('\n') || 'Sin links.';
+  }
+  if (kind === 'tables') {
+    const tables = await root.locator('table').evaluateAll((els) =>
+      els.map((el) =>
+        [...el.querySelectorAll('tr')]
+          .map((tr) => [...tr.querySelectorAll('th,td')].map((c) => (c.textContent ?? '').trim()).join(' | '))
+          .join('\n'),
+      ),
+    );
+    return tables.join('\n\n').slice(0, 8000) || 'Sin tablas.';
+  }
+  const text = (await root.innerText({ timeout: 10_000 })).trim();
+  return text.slice(0, 8000) || 'Sin texto.';
+}
+
+export async function ariaSnapshot(): Promise<string> {
+  const current = await getPage();
+  // shortcut: el snapshot puede ser enorme; se corta a 20k chars.
+  return (await current.locator('body').ariaSnapshot()).slice(0, 20_000);
 }
 
 export async function closeBrowser(): Promise<string> {
