@@ -19,6 +19,7 @@ import {
 } from './tools.js';
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
 import { ariaSnapshot, browserErrors, clickElement, closeBrowser, extractPage, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey, typeInto } from './browser.js';
+import { desktopClick, desktopKeys, desktopScreenshot, desktopSnip, desktopType } from './desktop.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -236,6 +237,77 @@ function registerTools(server: McpServer): void {
       'browser_close',
       { description: 'Cierra el navegador automatizado y libera sus recursos.', inputSchema: z.object({}), annotations: { readOnlyHint: false, openWorldHint: false } },
       () => run('browser_close', '', () => closeBrowser()),
+    );
+  }
+
+  if (config.desktopEnabled) {
+    const imageTool = (tool: string, detail: string, action: () => Promise<string>) => async () => {
+      try {
+        return { content: [{ type: 'image' as const, data: await action(), mimeType: 'image/png' as const }] };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.log(`${tool} ${detail} error: ${message}`);
+        return { content: [{ type: 'text' as const, text: message }], isError: true };
+      }
+    };
+    server.registerTool(
+      'desktop_screenshot',
+      {
+        description:
+          'Captura la pantalla de Windows (o un rectángulo de ella) y devuelve la imagen PNG. Sirve para ver qué hay en el escritorio antes de clickear.',
+        inputSchema: z.object({
+          x: z.number().int().min(0).optional(),
+          y: z.number().int().min(0).optional(),
+          width: z.number().int().min(1).optional(),
+          height: z.number().int().min(1).optional(),
+        }),
+        annotations: readOnly,
+      },
+      (args) => imageTool('desktop_screenshot', '', () => desktopScreenshot(args))(),
+    );
+    server.registerTool(
+      'desktop_click',
+      {
+        description: 'Mueve el mouse a (x, y) en la pantalla y hace click. Usá desktop_screenshot para saber las coordenadas.',
+        inputSchema: z.object({
+          x: z.number().int().min(0),
+          y: z.number().int().min(0),
+          button: z.enum(['left', 'right']).optional(),
+          double: z.boolean().optional(),
+        }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) =>
+        run('desktop_click', `${args.x},${args.y}`, () => desktopClick(args.x, args.y, args.button ?? 'left', args.double ?? false)),
+    );
+    server.registerTool(
+      'desktop_type',
+      {
+        description: 'Escribe texto en la ventana activa (como si lo tipearas). Los saltos de línea se convierten en Enter.',
+        inputSchema: z.object({ text: z.string().min(1) }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) => run('desktop_type', '', () => desktopType(args.text)),
+    );
+    server.registerTool(
+      'desktop_keys',
+      {
+        description:
+          'Envía una combinación de teclas en sintaxis de SendKeys: ^c = Ctrl+C, %{F4} = Alt+F4, {ENTER}, {TAB}, +{TAB} = Shift+Tab.',
+        inputSchema: z.object({ keys: z.string().min(1) }),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      (args) => run('desktop_keys', args.keys, () => desktopKeys(args.keys)),
+    );
+    server.registerTool(
+      'desktop_snip',
+      {
+        description:
+          'Abre la herramienta de recortes de Windows (Win+Shift+S) para que el usuario recorte a mano, y devuelve el recorte como PNG.',
+        inputSchema: z.object({}),
+        annotations: { readOnlyHint: false, openWorldHint: false },
+      },
+      imageTool('desktop_snip', '', () => desktopSnip()),
     );
   }
 

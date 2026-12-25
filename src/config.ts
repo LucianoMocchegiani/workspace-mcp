@@ -109,6 +109,7 @@ export type WorkspaceMcpConfig = {
   readOnly: boolean;
   terminalEnabled: boolean;
   browserEnabled: boolean;
+  desktopEnabled: boolean;
   browserAllowedOrigins: string[];
   braveSearchApiKey?: string;
   host: string;
@@ -122,6 +123,7 @@ export const config: WorkspaceMcpConfig = {
   readOnly: parseBool(process.env.WORKSPACE_MCP_READ_ONLY, false),
   terminalEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_TERMINAL, false),
   browserEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_BROWSER, false),
+  desktopEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_DESKTOP, false),
   browserAllowedOrigins: parseBrowserOrigins(process.env.WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS),
   braveSearchApiKey: process.env.WORKSPACE_MCP_BRAVE_API_KEY?.trim() || undefined,
   host: process.env.WORKSPACE_MCP_HOST?.trim() || '127.0.0.1',
