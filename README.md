@@ -21,6 +21,10 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 | `browser_extract` | Extrae texto, links o tablas de la página o de un selector (más barato que una captura) |
 | `browser_axtree` | Snapshot de accesibilidad como texto: roles, nombres y estado de los elementos |
 | `browser_reload`, `browser_errors`, `browser_close` | Recarga, consulta errores de consola y cierra el navegador |
+| `desktop_screenshot` | Captura la pantalla real de Windows (o un rectángulo) y devuelve la imagen PNG; requiere habilitación explícita |
+| `desktop_click` | Mueve el mouse a (x, y) y hace click izquierdo o derecho, simple o doble |
+| `desktop_type` | Escribe texto en la ventana activa (los saltos de línea son Enter) |
+| `desktop_keys` | Envía una combinación en sintaxis SendKeys (`^c` = Ctrl+C, `%{F4}` = Alt+F4, `{ENTER}`) |
 
 En Agent Runtime, con el identificador de servidor `workspace`, las herramientas aparecen como `workspace__read_file`, etc.
 
@@ -54,6 +58,8 @@ docker compose up -d --build --force-recreate workspace-mcp
 ```
 
 Desde Runtime, usá `browser_open` y luego `browser_screenshot`; `browser_key_down`/`browser_key_up` mantienen y liberan controles, y `browser_tap_key` hace una pulsación acotada que siempre se libera automáticamente. Abrí el juego también en tu navegador para entrar como segundo jugador. Solo se permite navegar/cargar recursos en los orígenes listados. El navegador es headless y no comparte la sesión ni las cookies de tu navegador personal.
+
+El control del escritorio (`desktop_*`) **no funciona en Docker**: opera la pantalla y el teclado de la sesión de Windows donde corre el proceso. Se habilita con `WORKSPACE_MCP_ENABLE_DESKTOP=true` al correrlo fuera de Docker (`npm run dev`) con `WORKSPACE_MCP_READ_ONLY=false`. El agente puede mover el mouse, tipear en la ventana activa y capturar la pantalla; usalo solo en una cuenta de confianza. Para recortar un área, pasale `x`, `y`, `width`, `height` a `desktop_screenshot`.
 
 Para habilitar comandos de terminal, configurá `WORKSPACE_MCP_ENABLE_TERMINAL=true` en `.env` y recreá el servicio:
 
