@@ -92,23 +92,3 @@ export async function desktopKeys(keys: string): Promise<string> {
   await powershell(`Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('${keys}')`);
   return `Teclas enviadas: ${keys}`;
 }
-
-/** Abre la herramienta de recortes de Windows (Win+Shift+S) y devuelve el recorte del portapapeles. */
-export async function desktopSnip(): Promise<string> {
-  assertDesktop();
-  // shortcut: pisa el portapapeles del usuario y espera hasta 60 s a que recorte a mano.
-  return powershell(`
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing;
-Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);' -Name K -Namespace W;
-[System.Windows.Forms.Clipboard]::Clear();
-[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero);[W.K]::keybd_event(0x10,0,0,[UIntPtr]::Zero);[W.K]::keybd_event(0x53,0,0,[UIntPtr]::Zero);
-[W.K]::keybd_event(0x53,0,2,[UIntPtr]::Zero);[W.K]::keybd_event(0x10,0,2,[UIntPtr]::Zero);[W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero);
-$deadline=(Get-Date).AddSeconds(60);
-while((Get-Date) -lt $deadline){
-  $img=[System.Windows.Forms.Clipboard]::GetImage();
-  if($img){$ms=New-Object System.IO.MemoryStream;$img.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png);[Console]::Out.Write([Convert]::ToBase64String($ms.ToArray()));exit 0}
-  Start-Sleep -Milliseconds 500
-}
-[Console]::Error.Write('No aparecio ninguna captura en el portapapeles.');
-exit 1`);
-}

@@ -19,7 +19,7 @@ import {
 } from './tools.js';
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
 import { ariaSnapshot, browserErrors, clickElement, closeBrowser, extractPage, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey, typeInto } from './browser.js';
-import { desktopClick, desktopKeys, desktopScreenshot, desktopSnip, desktopType } from './desktop.js';
+import { desktopClick, desktopKeys, desktopScreenshot, desktopType } from './desktop.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -298,16 +298,6 @@ function registerTools(server: McpServer): void {
         annotations: { readOnlyHint: false, openWorldHint: false },
       },
       (args) => run('desktop_keys', args.keys, () => desktopKeys(args.keys)),
-    );
-    server.registerTool(
-      'desktop_snip',
-      {
-        description:
-          'Abre la herramienta de recortes de Windows (Win+Shift+S) para que el usuario recorte a mano, y devuelve el recorte como PNG.',
-        inputSchema: z.object({}),
-        annotations: { readOnlyHint: false, openWorldHint: false },
-      },
-      imageTool('desktop_snip', '', () => desktopSnip()),
     );
   }
 
