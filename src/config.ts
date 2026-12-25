@@ -91,6 +91,7 @@ function parseBrowserOrigins(raw: string | undefined): string[] {
   if (!raw?.trim()) return [];
   return [...new Set(raw.split(';').map((item) => {
     const value = item.trim();
+    if (value === '*') return value;
     const url = new URL(value);
     if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value || url.username || url.password) {
       throw new Error(`Invalid WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS entry: ${value}`);

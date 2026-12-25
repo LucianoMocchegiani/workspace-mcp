@@ -40,7 +40,7 @@ docker compose logs -f workspace-mcp
 
 La carpeta de `WORKSPACE_MCP_WORKSPACE` es el único volumen del host montado dentro del contenedor, en `/workspace`. Compose configura `/workspace` como raíz permitida. No se publica el contenido del disco fuera de esa carpeta.
 
-Para habilitar el navegador, configurá `WORKSPACE_MCP_ENABLE_BROWSER=true` y una lista exacta de orígenes en `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS` (separados por `;`). Con Docker Desktop, el frontend del juego puede ser `http://host.docker.internal:5173`; agregá también el origen/puerto del servidor WebSocket si es distinto. Reconstruí el servicio:
+Para habilitar el navegador, configurá `WORKSPACE_MCP_ENABLE_BROWSER=true` y una lista de orígenes en `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS` (separados por `;`). Usá `*` para permitir cualquier sitio público (loopback y rangos privados siguen bloqueados). Con Docker Desktop, el frontend del juego puede ser `http://host.docker.internal:5173`; agregá también el origen/puerto del servidor WebSocket si es distinto. Reconstruí el servicio:
 
 ```powershell
 # En .env:
@@ -110,7 +110,7 @@ Por defecto escucha en `127.0.0.1:3020`. Para producción, usar `npm run build` 
 - `/mcp` exige `X-Workspace-MCP-Token: <WORKSPACE_MCP_TOKEN>`; no usa el Bearer de Agent Runtime. Usá un secreto aleatorio de al menos 24 caracteres y no lo compartas.
 - El puerto Docker se publica solo en loopback (`127.0.0.1`). Para acceso remoto, usa un proxy con TLS, autenticación y reglas de red adecuadas.
 - `run_terminal` ejecuta comandos arbitrarios con los permisos del proceso dentro del contenedor. Está deshabilitada por defecto; si se activa, el proceso puede acceder a los montajes disponibles en el contenedor.
-- Playwright está deshabilitado por defecto; al habilitarlo, la navegación y las solicitudes HTTP/WebSocket se restringen a los orígenes exactos configurados. Abrir el navegador solo para servicios de confianza.
+- Playwright está deshabilitado por defecto; al habilitarlo, la navegación y las solicitudes HTTP/WebSocket se restringen a los orígenes exactos configurados. El valor `*` permite cualquier sitio http/https, pero siguen bloqueados loopback y rangos privados (`localhost`, `127.x`, `10.x`, `172.16–31.x`, `192.168.x`, `169.254.x`, además de los equivalentes IPv6). Abrir el navegador solo para servicios de confianza.
 - El login local es para un propietario configurado por entorno, no un sistema multiusuario. Las sesiones duran 8 horas, se guardan en memoria y se invalidan al reiniciar.
 - `internet_search` consulta Brave; sus resultados son contenido externo no confiable.
 - Los comandos tienen un timeout máximo de 120 segundos y la salida se limita a 64 KiB.
