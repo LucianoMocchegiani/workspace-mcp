@@ -16,6 +16,10 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 | `internet_search` | Busca en Brave Search; requiere API key |
 | `run_terminal` | Ejecuta un comando único; requiere habilitación explícita |
 | `browser_open`, `browser_screenshot`, `browser_key_down`, `browser_key_up`, `browser_tap_key` | Abre una web local permitida, devuelve capturas y permite jugar con teclado; `browser_tap_key` mantiene una tecla entre 1 y 2000 ms y la libera automáticamente |
+| `browser_click` | Hace click resolviendo el objetivo por selector CSS, texto visible, rol (link/botón) o label/placeholder, con `first`/`last` como prefijo o sufijo |
+| `browser_type` | Escribe en un campo (reemplaza el contenido) y opcionalmente pulsa Enter |
+| `browser_extract` | Extrae texto, links o tablas de la página o de un selector (más barato que una captura) |
+| `browser_axtree` | Snapshot de accesibilidad como texto: roles, nombres y estado de los elementos |
 | `browser_reload`, `browser_errors`, `browser_close` | Recarga, consulta errores de consola y cierra el navegador |
 
 En Agent Runtime, con el identificador de servidor `workspace`, las herramientas aparecen como `workspace__read_file`, etc.
