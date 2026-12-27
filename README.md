@@ -25,6 +25,7 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 | `desktop_click` | Mueve el mouse a (x, y) y hace click izquierdo o derecho, simple o doble |
 | `desktop_type` | Escribe texto en la ventana activa (los saltos de línea son Enter) |
 | `desktop_keys` | Envía una combinación en sintaxis SendKeys (`^c` = Ctrl+C, `%{F4}` = Alt+F4, `{ENTER}`) |
+| `image_generate` | Genera una imagen con GPT Image (OpenAI) y la devuelve como PNG; requiere `WORKSPACE_MCP_OPENAI_API_KEY` y tiene costo por uso |
 
 En Agent Runtime, con el identificador de servidor `workspace`, las herramientas aparecen como `workspace__read_file`, etc.
 
@@ -68,6 +69,8 @@ docker compose up -d --build --force-recreate workspace-mcp
 ```
 
 Para habilitar búsqueda web, definí `WORKSPACE_MCP_BRAVE_API_KEY` en `.env` y recreá el servicio. Las consultas se envían a Brave; la herramienta devuelve resultados y URLs, pero no abre las páginas.
+
+Para habilitar la generación de imágenes, definí `WORKSPACE_MCP_OPENAI_API_KEY` en `.env` y reiniciá el servicio. `image_generate` usa `gpt-image-2.5-flare` con calidad `low` por defecto (~$0.006 por imagen 1024×1024); acepta `size` (`1024x1024`, `1024x1536`, `1536x1024`) y `quality` (`low`, `medium`, `high`, `auto`). La imagen vuelve como PNG en base64 y queda guardada en `messages.tool_result` como cualquier captura.
 
 ## Conexión desde Agent Runtime
 

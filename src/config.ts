@@ -112,6 +112,7 @@ export type WorkspaceMcpConfig = {
   desktopEnabled: boolean;
   browserAllowedOrigins: string[];
   braveSearchApiKey?: string;
+  openaiApiKey?: string;
   host: string;
   port: number;
 };
@@ -126,6 +127,7 @@ export const config: WorkspaceMcpConfig = {
   desktopEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_DESKTOP, false),
   browserAllowedOrigins: parseBrowserOrigins(process.env.WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS),
   braveSearchApiKey: process.env.WORKSPACE_MCP_BRAVE_API_KEY?.trim() || undefined,
+  openaiApiKey: process.env.WORKSPACE_MCP_OPENAI_API_KEY?.trim() || undefined,
   host: process.env.WORKSPACE_MCP_HOST?.trim() || '127.0.0.1',
   port: parsePort(process.env.WORKSPACE_MCP_PORT),
 };

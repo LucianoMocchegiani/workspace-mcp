@@ -20,6 +20,7 @@ import {
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
 import { ariaSnapshot, browserErrors, clickElement, closeBrowser, extractPage, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey, typeInto } from './browser.js';
 import { desktopClick, desktopKeys, desktopScreenshot, desktopType } from './desktop.js';
+import { generateImage } from './image-gen.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
 
@@ -135,6 +136,32 @@ function registerTools(server: McpServer): void {
 
   if (config.readOnly) {
     return;
+  }
+
+  if (config.openaiApiKey) {
+    server.registerTool(
+      'image_generate',
+      {
+        description:
+          'Genera una imagen a partir de un prompt con GPT Image (OpenAI) y la devuelve como PNG. Tiene costo por uso.',
+        inputSchema: z.object({
+          prompt: z.string().trim().min(2).describe('Descripción de la imagen a generar'),
+          size: z.enum(['1024x1024', '1024x1536', '1536x1024']).optional().describe('Tamaño (default 1024x1024)'),
+          quality: z.enum(['low', 'medium', 'high', 'auto']).optional().describe('Calidad (default low)'),
+        }),
+        annotations: { readOnlyHint: false, openWorldHint: true },
+      },
+      async (args) => {
+        try {
+          const data = await generateImage(args.prompt, config.openaiApiKey!, { size: args.size, quality: args.quality });
+          return { content: [{ type: 'image' as const, data, mimeType: 'image/png' as const }] };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          console.log(`image_generate error: ${message}`);
+          return { content: [{ type: 'text' as const, text: message }], isError: true };
+        }
+      },
+    );
   }
 
   if (config.browserEnabled) {
