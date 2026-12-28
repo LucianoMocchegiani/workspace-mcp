@@ -11,20 +11,37 @@ export async function linkedinFeed(limit = 20): Promise<string> {
   }
   await openBrowserPage('https://www.linkedin.com/feed/');
   const page = await activePage();
-  await page.waitForSelector('div[data-urn*="urn:li:activity"]', { timeout: 15_000 }).catch(() => {});
-  // shortcut: selectores del DOM de LinkedIn, frágiles; si devuelve [] hay que actualizarlos.
+  await page.waitForSelector('[data-testid="mainFeed"]', { timeout: 15_000 }).catch(() => {});
+  await page.waitForTimeout(3_000);
+  // shortcut: LinkedIn usa clases hasheadas y virtualiza el feed; parseamos el texto de
+  // [data-testid=mainFeed] en vez de selectores de clase. Si devuelve [] hay que revisarlo.
+  // Sin lib DOM (any) y sin funciones nombradas en evaluate: esbuild keepNames mete __name().
   const posts = await page.evaluate((max) => {
-    const inner = (root: Element, sel: string) =>
-      ((root.querySelector(sel) as HTMLElement | null)?.innerText ?? '').trim();
-    return [...document.querySelectorAll('div[data-urn*="urn:li:activity"]')].slice(0, max).map((el) => ({
-      author: inner(el, '.update-components-actor__title'),
-      headline: inner(el, '.update-components-actor__description'),
-      text: inner(el, '.feed-shared-update-v2__description, .update-components-text').slice(0, 280),
-      url:
-        (el.querySelector('a[data-control-name="actor"]') as HTMLAnchorElement | null)?.href ??
-        el.getAttribute('data-urn') ??
-        '',
-    }));
+    const d = (globalThis as any).document;
+    const feed = d.querySelector('[data-testid="mainFeed"]');
+    if (!feed) return [];
+    const out: any[] = [];
+    for (const el of [...feed.children]) {
+      const lines = ((el.innerText ?? '') as string).split('\n').map((s: string) => s.trim()).filter(Boolean);
+      if (lines[0] !== 'Publicación en el feed') continue;
+      const badge = lines.findIndex((l: string, i: number) => i > 0 && /^•\s*\d/.test(l));
+      const author = badge > 0 ? lines[badge - 1] : '';
+      const links = [...el.querySelectorAll('a[href*="/in/"]')].map((a: any) => ({
+        h: a.getAttribute('href') as string,
+        t: ((a.innerText ?? '') as string).trim(),
+      }));
+      const url = (links.find((l: any) => author && l.t.startsWith(author.split(' ')[0]))?.h ?? links[0]?.h ?? '') as string;
+      const timeIdx = lines.findIndex((l: string) => /^\d+\s*(h|m|d|sem)\b/.test(l));
+      out.push({
+        author,
+        headline: timeIdx > 0 ? lines[timeIdx - 1] : '',
+        time: timeIdx >= 0 ? lines[timeIdx] : '',
+        text: lines.slice(timeIdx >= 0 ? timeIdx + 2 : 1).join(' ').slice(0, 280),
+        url,
+      });
+      if (out.length >= max) break;
+    }
+    return out;
   }, limit);
   return JSON.stringify(posts);
 }
