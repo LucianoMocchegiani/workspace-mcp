@@ -13,12 +13,14 @@ export async function linkedinFeed(limit = 20): Promise<string> {
   const page = await activePage();
   await page.waitForSelector('div[data-urn*="urn:li:activity"]', { timeout: 15_000 }).catch(() => {});
   // shortcut: selectores del DOM de LinkedIn, frágiles; si devuelve [] hay que actualizarlos.
-  // Sin funciones nombradas acá adentro: esbuild con keepNames mete __name() y rompe el evaluate.
+  // Sin DOM lib en tsconfig y sin funciones nombradas acá adentro (esbuild keepNames mete __name()).
   const posts = await page.evaluate((max) => {
+    const txt = (el: unknown, sel: string): string =>
+      (((el as HTMLElement).querySelector(sel) as HTMLElement | null)?.innerText ?? '').trim();
     return [...document.querySelectorAll('div[data-urn*="urn:li:activity"]')].slice(0, max).map((el) => ({
-      author: ((el.querySelector('.update-components-actor__title') as HTMLElement | null)?.innerText ?? '').trim(),
-      headline: ((el.querySelector('.update-components-actor__description') as HTMLElement | null)?.innerText ?? '').trim(),
-      text: ((el.querySelector('.feed-shared-update-v2__description, .update-components-text') as HTMLElement | null)?.innerText ?? '').trim().slice(0, 280),
+      author: txt(el, '.update-components-actor__title'),
+      headline: txt(el, '.update-components-actor__description'),
+      text: txt(el, '.feed-shared-update-v2__description, .update-components-text').slice(0, 280),
       url:
         (el.querySelector('a[data-control-name="actor"]') as HTMLAnchorElement | null)?.href ??
         el.getAttribute('data-urn') ??
