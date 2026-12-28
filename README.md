@@ -48,7 +48,7 @@ docker compose logs -f workspace-mcp
 
 La carpeta de `WORKSPACE_MCP_WORKSPACE` es el único volumen del host montado dentro del contenedor, en `/workspace`. Compose configura `/workspace` como raíz permitida. No se publica el contenido del disco fuera de esa carpeta.
 
-Para habilitar el navegador, configurá `WORKSPACE_MCP_ENABLE_BROWSER=true` y una lista de orígenes en `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS` (separados por `;`). Usá `*` para permitir cualquier sitio público (loopback y rangos privados siguen bloqueados). Con Docker Desktop, el frontend del juego puede ser `http://host.docker.internal:5173`; agregá también el origen/puerto del servidor WebSocket si es distinto. Reconstruí el servicio:
+Para habilitar el navegador, configurá `WORKSPACE_MCP_ENABLE_BROWSER=true` y una lista de orígenes en `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS` (separados por `;`). Usá `*` para permitir cualquier host http/https, incluidos loopback y rangos privados (ojo: eso habilita SSRF contra servicios locales). Con Docker Desktop, el frontend del juego puede ser `http://host.docker.internal:5173`; agregá también el origen/puerto del servidor WebSocket si es distinto. Reconstruí el servicio:
 
 ```powershell
 # En .env:
