@@ -13,8 +13,8 @@ export async function linkedinFeed(limit = 20): Promise<string> {
   const page = await activePage();
   await page.waitForSelector('[data-testid="mainFeed"]', { timeout: 15_000 }).catch(() => {});
   await page.waitForTimeout(3_000);
-  // shortcut: LinkedIn usa clases hasheadas y virtualiza el feed; parseamos el texto del
-  // contenedor [data-testid=mainFeed] en vez de selectores de clase. Si devuelve [] hay que revisar.
+  // shortcut: LinkedIn usa clases hasheadas y virtualiza el feed; parseamos el texto de
+  // [data-testid=mainFeed] en vez de selectores de clase. Si devuelve [] hay que revisarlo.
   // Sin lib DOM (any) y sin funciones nombradas en evaluate: esbuild keepNames mete __name().
   const posts = await page.evaluate((max) => {
     const d = (globalThis as any).document;
@@ -22,18 +22,22 @@ export async function linkedinFeed(limit = 20): Promise<string> {
     if (!feed) return [];
     const out: any[] = [];
     for (const el of [...feed.children]) {
-      const text = (el.innerText ?? '') as string;
-      const lines = text.split('\n').map((s: string) => s.trim()).filter(Boolean);
+      const lines = ((el.innerText ?? '') as string).split('\n').map((s: string) => s.trim()).filter(Boolean);
       if (lines[0] !== 'Publicación en el feed') continue;
-      const a = [...el.querySelectorAll('a[href*="/in/"]')].map((x: any) => x.getAttribute('href') as string);
-      const author = lines.find((l: string) => a.some((h) => (h ?? '').includes(l.split(' • ')[0].trim()))) ?? '';
-      const timeIdx = lines.findIndex((l: string) => /^\d+\s*(h|m|d|sem)\b|^\d+[hdw]/.test(l));
+      const badge = lines.findIndex((l: string, i: number) => i > 0 && /^•\s*\d/.test(l));
+      const author = badge > 0 ? lines[badge - 1] : '';
+      const links = [...el.querySelectorAll('a[href*="/in/"]')].map((a: any) => ({
+        h: a.getAttribute('href') as string,
+        t: ((a.innerText ?? '') as string).trim(),
+      }));
+      const url = (links.find((l: any) => author && l.t.startsWith(author.split(' ')[0]))?.h ?? links[0]?.h ?? '') as string;
+      const timeIdx = lines.findIndex((l: string) => /^\d+\s*(h|m|d|sem)\b/.test(l));
       out.push({
         author,
         headline: timeIdx > 0 ? lines[timeIdx - 1] : '',
         time: timeIdx >= 0 ? lines[timeIdx] : '',
         text: lines.slice(timeIdx >= 0 ? timeIdx + 2 : 1).join(' ').slice(0, 280),
-        url: a[0] ?? '',
+        url,
       });
       if (out.length >= max) break;
     }
