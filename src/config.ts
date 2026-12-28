@@ -111,6 +111,8 @@ export type WorkspaceMcpConfig = {
   browserEnabled: boolean;
   desktopEnabled: boolean;
   browserAllowedOrigins: string[];
+  /** storageState de Playwright para arrancar con sesión iniciada (ej. LinkedIn). */
+  browserStorageState?: string;
   braveSearchApiKey?: string;
   host: string;
   port: number;
@@ -125,6 +127,7 @@ export const config: WorkspaceMcpConfig = {
   browserEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_BROWSER, false),
   desktopEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_DESKTOP, false),
   browserAllowedOrigins: parseBrowserOrigins(process.env.WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS),
+  browserStorageState: process.env.WORKSPACE_MCP_BROWSER_STORAGE_STATE?.trim() || undefined,
   braveSearchApiKey: process.env.WORKSPACE_MCP_BRAVE_API_KEY?.trim() || undefined,
   host: process.env.WORKSPACE_MCP_HOST?.trim() || '127.0.0.1',
   port: parsePort(process.env.WORKSPACE_MCP_PORT),

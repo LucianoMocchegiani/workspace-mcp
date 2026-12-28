@@ -18,11 +18,19 @@ async function getPage(): Promise<Page> {
   return page;
 }
 
+/** Página actual, para helpers internos que scrapean (ej. linkedin.ts). */
+export async function activePage(): Promise<Page> {
+  return getPage();
+}
+
 export async function openBrowserPage(raw: string): Promise<string> {
   assertAllowed(raw);
   if (!browser) browser = await chromium.launch({ headless: true });
   if (!context) {
-    context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    context = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      ...(config.browserStorageState ? { storageState: config.browserStorageState } : {}),
+    });
     await context.route('**/*', (route) => {
       if (isBrowserUrlAllowed(route.request().url(), config.browserAllowedOrigins)) return route.continue();
       return route.abort('blockedbyclient');
@@ -116,13 +124,13 @@ async function resolveTarget(current: Page, raw: string): Promise<Locator> {
     const found = await pickVisible(make(), last);
     if (found) return found;
   }
-  throw new Error(`No encontré un elemento visible que coincida con "${raw}". Usá browser_axtree para ver la página.`);
+  throw new Error(`No encontré un elemento visible que coincida con \"${raw}\". Usá browser_axtree para ver la página.`);
 }
 
 export async function clickElement(raw: string): Promise<string> {
   const current = await getPage();
   await (await resolveTarget(current, raw)).click({ timeout: 10_000 });
-  return `Click en "${raw}" → ${current.url()}`;
+  return `Click en \"${raw}\" → ${current.url()}`;
 }
 
 export async function typeInto(raw: string, text: string, submit: boolean): Promise<string> {
@@ -130,7 +138,7 @@ export async function typeInto(raw: string, text: string, submit: boolean): Prom
   const target = await resolveTarget(current, raw);
   await target.fill(text, { timeout: 10_000 });
   if (submit) await target.press('Enter');
-  return `Texto escrito en "${raw}"${submit ? ' y Enter enviado' : ''}`;
+  return `Texto escrito en \"${raw}\"${submit ? ' y Enter enviado' : ''}`;
 }
 
 export async function extractPage(selector: string, kind: 'text' | 'links' | 'tables'): Promise<string> {
