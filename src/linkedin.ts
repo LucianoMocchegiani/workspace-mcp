@@ -13,16 +13,14 @@ export async function linkedinFeed(limit = 20): Promise<string> {
   const page = await activePage();
   await page.waitForSelector('div[data-urn*="urn:li:activity"]', { timeout: 15_000 }).catch(() => {});
   // shortcut: selectores del DOM de LinkedIn, frágiles; si devuelve [] hay que actualizarlos.
-  // tsconfig no incluye lib DOM → any. Sin funciones nombradas (esbuild keepNames mete __name()).
+  // Sin lib DOM (any) y sin NINGUNA función nombrada acá adentro: esbuild keepNames mete __name().
   const posts = await page.evaluate((max) => {
     const d = (globalThis as any).document;
-    const txt = (el: any, sel: string): string =>
-      ((el.querySelector(sel)?.innerText ?? '') as string).trim();
     return [...d.querySelectorAll('div[data-urn*="urn:li:activity"]')].slice(0, max).map((el: any) => ({
-      author: txt(el, '.update-components-actor__title'),
-      headline: txt(el, '.update-components-actor__description'),
-      text: txt(el, '.feed-shared-update-v2__description, .update-components-text').slice(0, 280),
-      url: (el.querySelector('a[data-control-name="actor"]')?.href ?? el.getAttribute('data-urn') ?? '') as string,
+      author: (el.querySelector('.update-components-actor__title')?.innerText ?? '').trim(),
+      headline: (el.querySelector('.update-components-actor__description')?.innerText ?? '').trim(),
+      text: (el.querySelector('.feed-shared-update-v2__description, .update-components-text')?.innerText ?? '').trim().slice(0, 280),
+      url: el.querySelector('a[data-control-name="actor"]')?.href ?? el.getAttribute('data-urn') ?? '',
     }));
   }, limit);
   return JSON.stringify(posts);
