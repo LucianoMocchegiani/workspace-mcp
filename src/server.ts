@@ -19,6 +19,7 @@ import {
 } from './tools.js';
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
 import { ariaSnapshot, browserErrors, clickElement, closeBrowser, extractPage, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey, typeInto } from './browser.js';
+import { linkedinFeed } from './linkedin.js';
 import { desktopClick, desktopKeys, desktopScreenshot, desktopType } from './desktop.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
@@ -237,6 +238,18 @@ function registerTools(server: McpServer): void {
       'browser_close',
       { description: 'Cierra el navegador automatizado y libera sus recursos.', inputSchema: z.object({}), annotations: { readOnlyHint: false, openWorldHint: false } },
       () => run('browser_close', '', () => closeBrowser()),
+    );
+    server.registerTool(
+      'linkedin_feed',
+      {
+        description:
+          'Lee el feed de LinkedIn con la sesión guardada y devuelve JSON compacto: author, headline, text (≤280 chars), url. Requiere WORKSPACE_MCP_BROWSER_STORAGE_STATE. No persiste nada.',
+        inputSchema: z.object({
+          limit: z.number().int().min(1).max(30).optional().describe('Cantidad de publicaciones (default 20)'),
+        }),
+        annotations: readOnly,
+      },
+      (args) => run('linkedin_feed', String(args.limit ?? 20), () => linkedinFeed(args.limit ?? 20)),
     );
   }
 
