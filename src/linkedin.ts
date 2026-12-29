@@ -15,6 +15,35 @@ async function copyPostLink(page: any, mid: string): Promise<string> {
 }
 
 /**
+ * Lee una publicación individual (postUrl) y devuelve JSON con el texto
+ * completo y los emails del post (el feed los corta a 280 chars).
+ */
+export async function linkedinPost(url: string): Promise<string> {
+  if (!/(^|\.)linkedin\.com$/.test(new URL(url).hostname)) {
+    throw new Error('Solo se aceptan URLs de linkedin.com');
+  }
+  if (!config.browserStorageState) {
+    throw new Error('Falta WORKSPACE_MCP_BROWSER_STORAGE_STATE (exportá la sesión de LinkedIn).');
+  }
+  await openBrowserPage(url);
+  const page = await activePage();
+  await page.waitForSelector('[data-testid="expandable-text-box"]', { timeout: 15_000 }).catch(() => {});
+  await page.waitForTimeout(1_000);
+
+  const data = await page.evaluate(() => {
+    const d = (globalThis as any).document;
+    const box = d.querySelector('[data-testid="expandable-text-box"]');
+    const text = box ? ((box.innerText ?? '') as string).trim() : '';
+    return {
+      text,
+      emails: [...new Set((text.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? []))],
+    };
+  });
+
+  return JSON.stringify({ url, ...data });
+}
+
+/**
  * Lee el feed de LinkedIn con la sesión guardada, scrolleando hasta juntar
  * `limit` posts distintos, y devuelve JSON compacto (author, headline, time,
  * text ≤280, emails, url del perfil, postUrl del post).
