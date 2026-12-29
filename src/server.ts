@@ -4,9 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { config } from './config.js';
-import { AuthService } from './auth/service.js';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
-import { createAuthRoutes } from './auth/routes.js';
 import {
   editTextFile,
   findFiles,
@@ -377,15 +375,13 @@ function registerTools(server: McpServer): void {
 }
 
 /**
- * `/health` sin auth; `/mcp` exige el secreto de servicio. La identidad de usuario se resuelve por `/auth/me`.
+ * `/health` sin auth; `/mcp` exige el secreto de servicio.
  * Stateless: un McpServer por request.
  */
 export function createApp(): Hono {
   const app = new Hono();
-  const auth = new AuthService(config.ownerAuth);
 
   app.get('/health', (c) => c.json({ status: 'ok' }));
-  app.route('/auth', createAuthRoutes(auth));
 
   app.all('/mcp', async (c) => {
     if (!isAuthorizedMcpRequest(c.req.header('X-Workspace-MCP-Token'), config.token)) {
