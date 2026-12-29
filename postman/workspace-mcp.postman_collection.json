@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "72e34b28-7a3a-4b84-a24c-7e706fe0861d",
     "name": "workspace-mcp",
-    "description": "Postman para workspace-mcp sobre MCP Streamable HTTP. Usa environment local o prod; completa mcpToken con WORKSPACE_MCP_TOKEN. No se incluyen secretos. Local: http://localhost:3020/mcp. Prod: https://workspace-mcp.lucianomocchegiani.xyz/mcp. mcpToken es distinto del token del login de propietario.",
+    "description": "Postman para workspace-mcp sobre MCP Streamable HTTP. Usa environment local o prod; completa mcpToken con WORKSPACE_MCP_TOKEN. No se incluyen secretos. Local: http://localhost:3020/mcp. Prod: https://workspace-mcp.lucianomocchegiani.xyz/mcp.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -441,91 +441,6 @@
           "response": []
         }
       ]
-    },
-    {
-      "name": "Auth propietario (opcional)",
-      "description": "Login de usuario separado del token de servicio MCP. Requiere WORKSPACE_MCP_AUTH_USERNAME/PASSWORD/USER_ID configurados. Sesiones en memoria, expiran a las 8 h.",
-      "item": [
-        {
-          "name": "Login",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "url": "{{apiBaseUrl}}/auth/login",
-            "description": "POST JSON con credenciales del propietario. Guarda accessToken como workspaceBearer para usar en /auth/me y /auth/logout.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"{{authUsername}}\",\n  \"password\": \"{{authPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 200) { const d=pm.response.json(); if (d.accessToken) pm.environment.set(\"workspaceBearer\",d.accessToken); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Me / introspección",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{workspaceBearer}}",
-                "type": "text"
-              }
-            ],
-            "url": "{{apiBaseUrl}}/auth/me",
-            "description": "Valida workspaceBearer y devuelve userId, email y name."
-          },
-          "response": []
-        },
-        {
-          "name": "Logout",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{workspaceBearer}}",
-                "type": "text"
-              }
-            ],
-            "url": "{{apiBaseUrl}}/auth/logout",
-            "description": "Revoca la sesión y borra workspaceBearer tras HTTP 204."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 204) pm.environment.unset(\"workspaceBearer\");"
-                ]
-              }
-            }
-          ]
-        }
-      ]
     }
   ],
   "variable": [
@@ -539,18 +454,6 @@
     },
     {
       "key": "mcpToken",
-      "value": ""
-    },
-    {
-      "key": "authUsername",
-      "value": ""
-    },
-    {
-      "key": "authPassword",
-      "value": ""
-    },
-    {
-      "key": "workspaceBearer",
       "value": ""
     }
   ]

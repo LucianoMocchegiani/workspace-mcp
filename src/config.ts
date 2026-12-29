@@ -60,33 +60,6 @@ function parseBool(raw: string | undefined, fallback: boolean): boolean {
   throw new Error(`Invalid boolean env: ${raw}`);
 }
 
-export type WorkspaceMcpAuthConfig = {
-  username: string;
-  password: string;
-  principal: {
-    userId: string;
-    email: string | null;
-    name: string | null;
-  };
-};
-
-function parseOwnerAuth(): WorkspaceMcpAuthConfig | null {
-  const username = process.env.WORKSPACE_MCP_AUTH_USERNAME?.trim();
-  const password = process.env.WORKSPACE_MCP_AUTH_PASSWORD;
-  const userId = process.env.WORKSPACE_MCP_AUTH_USER_ID?.trim();
-  const email = process.env.WORKSPACE_MCP_AUTH_EMAIL?.trim() || null;
-  const name = process.env.WORKSPACE_MCP_AUTH_NAME?.trim() || null;
-  const configured = [username, password, userId].some((value) => value !== undefined && value !== '');
-  if (!configured) return null;
-  if (!username || !password || !userId) {
-    throw new Error('WORKSPACE_MCP_AUTH_USERNAME, WORKSPACE_MCP_AUTH_PASSWORD and WORKSPACE_MCP_AUTH_USER_ID must all be configured');
-  }
-  if (password.length < 12) {
-    throw new Error('WORKSPACE_MCP_AUTH_PASSWORD must be at least 12 characters');
-  }
-  return { username, password, principal: { userId, email, name } };
-}
-
 function parseBrowserOrigins(raw: string | undefined): string[] {
   if (!raw?.trim()) return [];
   return [...new Set(raw.split(';').map((item) => {
@@ -104,8 +77,6 @@ export type WorkspaceMcpConfig = {
   /** Reales (symlinks resueltos). La primera es la base de las rutas relativas. */
   roots: string[];
   token: string;
-  /** Login local opcional del workspace; no es el token de servicio MCP. */
-  ownerAuth: WorkspaceMcpAuthConfig | null;
   readOnly: boolean;
   terminalEnabled: boolean;
   browserEnabled: boolean;
@@ -121,7 +92,6 @@ export type WorkspaceMcpConfig = {
 export const config: WorkspaceMcpConfig = {
   roots: parseRoots(required('WORKSPACE_MCP_ROOTS')),
   token: parseToken(required('WORKSPACE_MCP_TOKEN')),
-  ownerAuth: parseOwnerAuth(),
   readOnly: parseBool(process.env.WORKSPACE_MCP_READ_ONLY, false),
   terminalEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_TERMINAL, false),
   browserEnabled: parseBool(process.env.WORKSPACE_MCP_ENABLE_BROWSER, false),
