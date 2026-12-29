@@ -34,8 +34,8 @@ El Compose de este repositorio ejecuta **solo workspace-mcp**. No inicia Agent R
 
 ```powershell
 Copy-Item .env.example .env
-# Editar .env: definir WORKSPACE_MCP_TOKEN y WORKSPACE_MCP_WORKSPACE.
-# WORKSPACE_MCP_WORKSPACE es una ruta del host; por ejemplo D:/Workspace/projects.
+# Editar .env: definir WORKSPACE_MCP_TOKEN y WORKSPACE_MCP_HOST_DIR.
+# WORKSPACE_MCP_HOST_DIR es una ruta del host; por ejemplo D:/Workspace/projects.
 docker compose up -d --build
 ```
 
@@ -46,7 +46,7 @@ docker compose ps
 docker compose logs -f workspace-mcp
 ```
 
-La carpeta de `WORKSPACE_MCP_WORKSPACE` es el único volumen del host montado dentro del contenedor, en `/workspace`. Compose configura `/workspace` como raíz permitida. No se publica el contenido del disco fuera de esa carpeta.
+La carpeta de `WORKSPACE_MCP_HOST_DIR` es el único volumen del host montado dentro del contenedor, en `/workspace`. Compose configura `/workspace` como raíz permitida. No se publica el contenido del disco fuera de esa carpeta.
 
 Para habilitar el navegador, configurá `WORKSPACE_MCP_ENABLE_BROWSER=true` y una lista de orígenes en `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS` (separados por `;`). Usá `*` para permitir cualquier host http/https, incluidos loopback y rangos privados (ojo: eso habilita SSRF contra servicios locales). Con Docker Desktop, el frontend del juego puede ser `http://host.docker.internal:5173`; agregá también el origen/puerto del servidor WebSocket si es distinto. Reconstruí el servicio:
 
@@ -94,10 +94,6 @@ Configuración conceptual del servidor:
 
 `optional: true` permite que Runtime siga funcionando si el MCP no está disponible. El token MCP es un secreto de servicio: guardá el mismo valor en la configuración de Runtime y en `.env` del MCP. En Agent Runtime, las tools quedan bajo el prefijo `workspace__`.
 
-Para que Runtime resuelva el login de usuario contra workspace-mcp, configurá en **Admin → Auth** la introspección `http://host.docker.internal:3020/auth/me` (Runtime en Docker Desktop) o `http://localhost:3020/auth/me` (Runtime nativo). En workspace-mcp, `WORKSPACE_MCP_AUTH_USERNAME`, `WORKSPACE_MCP_AUTH_PASSWORD` y `WORKSPACE_MCP_AUTH_USER_ID` deben estar configurados juntos; el password debe tener al menos 12 caracteres. El `userId` debe permanecer estable, porque Runtime lo usa para aislar conversaciones.
-
-El Bearer de usuario obtenido mediante `POST /auth/login` es independiente del `WORKSPACE_MCP_TOKEN`: el primero autentica al usuario frente a Runtime; el segundo autoriza a Runtime a llamar las herramientas MCP.
-
 ## Ejecución nativa
 
 La modalidad nativa es útil para desarrollo. En este caso, las raíces permitidas son rutas reales del host y se separan con `;` en Windows:
@@ -121,6 +117,5 @@ Por defecto escucha en `127.0.0.1:3020`. Para producción, usar `npm run build` 
 - El puerto Docker se publica solo en loopback (`127.0.0.1`). Para acceso remoto, usa un proxy con TLS, autenticación y reglas de red adecuadas.
 - `run_terminal` ejecuta comandos arbitrarios con los permisos del proceso dentro del contenedor. Está deshabilitada por defecto; si se activa, el proceso puede acceder a los montajes disponibles en el contenedor.
 - Playwright está deshabilitado por defecto; al habilitarlo, la navegación y las solicitudes HTTP/WebSocket se restringen a los orígenes exactos configurados. El valor `*` permite cualquier sitio http/https, pero siguen bloqueados loopback y rangos privados (`localhost`, `127.x`, `10.x`, `172.16–31.x`, `192.168.x`, `169.254.x`, además de los equivalentes IPv6). Abrir el navegador solo para servicios de confianza.
-- El login local es para un propietario configurado por entorno, no un sistema multiusuario. Las sesiones duran 8 horas, se guardan en memoria y se invalidan al reiniciar.
 - `internet_search` consulta Brave; sus resultados son contenido externo no confiable.
 - Los comandos tienen un timeout máximo de 120 segundos y la salida se limita a 64 KiB.
