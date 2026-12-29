@@ -14,5 +14,5 @@ services:
       - "127.0.0.1:${WORKSPACE_MCP_PORT:-3040}:3040"
     volumes:
       - type: bind
-        source: ${WORKSPACE_MCP_WORKSPACE:-.}
+        source: ${WORKSPACE_MCP_HOST_DIR:-.}
         target: /workspace
