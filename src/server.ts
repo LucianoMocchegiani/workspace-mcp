@@ -19,7 +19,7 @@ import {
 } from './tools.js';
 import { internetSearch, MAX_QUERY_LENGTH, MAX_RESULT_COUNT } from './web-search.js';
 import { ariaSnapshot, browserErrors, clickElement, closeBrowser, extractPage, keyDown, keyUp, openBrowserPage, reloadBrowserPage, screenshot, tapKey, typeInto } from './browser.js';
-import { linkedinFeed } from './linkedin.js';
+import { linkedinFeed, linkedinPost } from './linkedin.js';
 import { desktopClick, desktopKeys, desktopScreenshot, desktopType } from './desktop.js';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
@@ -243,13 +243,25 @@ function registerTools(server: McpServer): void {
       'linkedin_feed',
       {
         description:
-          'Lee el feed de LinkedIn con la sesión guardada y devuelve JSON compacto: author, headline, text (≤280 chars), url. Requiere WORKSPACE_MCP_BROWSER_STORAGE_STATE. No persiste nada.',
+          'Lee el feed de LinkedIn con la sesión guardada y devuelve JSON compacto: author, headline, time, text (≤280 chars), emails, url (perfil), postUrl (publicación). Requiere WORKSPACE_MCP_BROWSER_STORAGE_STATE. No persiste nada.',
         inputSchema: z.object({
           limit: z.number().int().min(1).max(30).optional().describe('Cantidad de publicaciones (default 20)'),
         }),
         annotations: readOnly,
       },
       (args) => run('linkedin_feed', String(args.limit ?? 20), () => linkedinFeed(args.limit ?? 20)),
+    );
+    server.registerTool(
+      'linkedin_post',
+      {
+        description:
+          'Abre una publicación individual de LinkedIn (el postUrl que devuelve linkedin_feed) y devuelve su texto COMPLETO y los emails que contiene. Usala para los posts preseleccionados del feed antes de redactar un mail.',
+        inputSchema: z.object({
+          url: z.string().url().describe('postUrl devuelto por linkedin_feed'),
+        }),
+        annotations: readOnly,
+      },
+      (args) => run('linkedin_post', args.url, () => linkedinPost(args.url)),
     );
   }
 
