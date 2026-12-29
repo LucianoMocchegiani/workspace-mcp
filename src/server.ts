@@ -243,7 +243,7 @@ function registerTools(server: McpServer): void {
       'linkedin_feed',
       {
         description:
-          'Lee el feed de LinkedIn con la sesión guardada y devuelve JSON compacto: author, headline, text (≤280 chars), url. Requiere WORKSPACE_MCP_BROWSER_STORAGE_STATE. No persiste nada.',
+          'Lee el feed de LinkedIn con la sesión guardada y devuelve JSON compacto: author, headline, time, text (≤280 chars), emails, url (perfil), postUrl (publicación). Requiere WORKSPACE_MCP_BROWSER_STORAGE_STATE. No persiste nada.',
         inputSchema: z.object({
           limit: z.number().int().min(1).max(30).optional().describe('Cantidad de publicaciones (default 20)'),
         }),

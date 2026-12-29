@@ -31,6 +31,7 @@ export async function openBrowserPage(raw: string): Promise<string> {
       viewport: { width: 1280, height: 720 },
       ...(config.browserStorageState ? { storageState: config.browserStorageState } : {}),
     });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await context.route('**/*', (route) => {
       if (isBrowserUrlAllowed(route.request().url(), config.browserAllowedOrigins)) return route.continue();
       return route.abort('blockedbyclient');

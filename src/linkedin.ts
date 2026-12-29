@@ -1,10 +1,23 @@
 import { activePage, openBrowserPage } from './browser.js';
 import { config } from './config.js';
 
+/** Copia el permalink del post desde el menú de controles (no está en el DOM). */
+async function copyPostLink(page: any, mid: string): Promise<string> {
+  const before = await page.evaluate(() => ((globalThis as any).__mcpCopied ?? []).length);
+  const menu = page.locator(`[data-mcp-post="${mid}"] button[aria-label*="menú de controles"], [data-mcp-post="${mid}"] button[aria-label*="control menu"]`).first();
+  await menu.click({ timeout: 3_000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  await page.getByText(/copiar enlace a la publicaci|copy link to post/i).first().click({ timeout: 3_000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  const got: string[] = await page.evaluate((n: number) => ((globalThis as any).__mcpCopied ?? []).slice(n), before);
+  await page.keyboard.press('Escape').catch(() => {});
+  return got[0] ?? '';
+}
+
 /**
  * Lee el feed de LinkedIn con la sesión guardada, scrolleando hasta juntar
  * `limit` posts distintos, y devuelve JSON compacto (author, headline, time,
- * text ≤280, url) para no inflar el contexto del modelo.
+ * text ≤280, emails, url del perfil, postUrl del post).
  */
 export async function linkedinFeed(limit = 20): Promise<string> {
   if (!config.browserStorageState) {
@@ -14,6 +27,17 @@ export async function linkedinFeed(limit = 20): Promise<string> {
   const page = await activePage();
   await page.waitForSelector('[data-testid="mainFeed"]', { timeout: 15_000 }).catch(() => {});
   await page.waitForTimeout(3_000);
+
+  // LinkedIn copia el permalink con navigator.clipboard.writeText: lo interceptamos.
+  await page.evaluate(() => {
+    const g = globalThis as any;
+    if (g.__mcpCopied) return;
+    g.__mcpCopied = [];
+    const cb = g.navigator?.clipboard;
+    if (!cb?.writeText) return;
+    const orig = cb.writeText.bind(cb);
+    cb.writeText = (t: string) => { g.__mcpCopied.push(t); return orig(t).catch(() => {}); };
+  });
 
   // shortcut: LinkedIn usa clases hasheadas y virtualiza el feed; parseamos el texto de
   // [data-testid=mainFeed] en vez de selectores de clase. Si devuelve [] hay que revisarlo.
@@ -36,11 +60,16 @@ export async function linkedinFeed(limit = 20): Promise<string> {
         }));
         const url = (links.find((l: any) => author && l.t.startsWith(author.split(' ')[0]))?.h ?? links[0]?.h ?? '') as string;
         const timeIdx = lines.findIndex((l: string) => /^\d+\s*(h|m|d|sem)\b/.test(l));
+        const body = lines.slice(timeIdx >= 0 ? timeIdx + 2 : 1).join(' ');
+        const mid = 'p' + out.length + '-' + Math.random().toString(36).slice(2, 7);
+        el.setAttribute('data-mcp-post', mid);
         out.push({
+          mid,
           author,
           headline: timeIdx > 0 ? lines[timeIdx - 1] : '',
           time: timeIdx >= 0 ? lines[timeIdx] : '',
-          text: lines.slice(timeIdx >= 0 ? timeIdx + 2 : 1).join(' ').slice(0, 280),
+          text: body.slice(0, 280),
+          emails: [...new Set(((el.innerText ?? '') as string).match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [])],
           url,
         });
         if (out.length >= max) break;
@@ -50,7 +79,9 @@ export async function linkedinFeed(limit = 20): Promise<string> {
 
     for (const p of batch) {
       const key = p.url || `${p.author}|${p.text.slice(0, 80)}`;
-      if (!seen.has(key)) seen.set(key, p);
+      if (seen.has(key)) continue;
+      p.postUrl = await copyPostLink(page, p.mid) || await copyPostLink(page, p.mid);
+      seen.set(key, p);
     }
     if (seen.size >= limit) break;
 
@@ -65,5 +96,18 @@ export async function linkedinFeed(limit = 20): Promise<string> {
     await page.waitForTimeout(2_500);
   }
 
-  return JSON.stringify([...seen.values()].slice(0, limit));
+  const items = [...seen.values()].slice(0, limit);
+  // lnkd.in/p/xxx → URL larga del post (301)
+  await Promise.all(items.map(async (p) => {
+    if (p.postUrl && p.postUrl.includes('lnkd.in')) {
+      try {
+        const r = await fetch(p.postUrl, { redirect: 'manual' });
+        const loc = r.headers.get('location');
+        if (loc && loc.includes('linkedin.com')) p.postUrl = loc;
+      } catch { /* deja el link corto */ }
+    }
+    delete p.mid;
+  }));
+
+  return JSON.stringify(items);
 }
