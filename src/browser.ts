@@ -55,6 +55,8 @@ export async function openBrowserPage(raw: string): Promise<string> {
       return route.close();
     });
   }
+  // Reuso una sola página: cada newPage deja un renderer vivo en memoria (el leak que llevó al OOM).
+  if (page && !page.isClosed()) await page.close();
   page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
@@ -169,11 +171,9 @@ export async function extractPage(selector: string, kind: 'text' | 'links' | 'ta
   }
   if (kind === 'tables') {
     const tables = await root.locator('table').evaluateAll((els) =>
-      els.map((el) =>
-        [...el.querySelectorAll('tr')]
-          .map((tr) => [...tr.querySelectorAll('th,td')].map((c) => (c.textContent ?? '').trim()).join(' | '))
-          .join('\n'),
-      ),
+      [...el.querySelectorAll('tr')]
+        .map((tr) => [...tr.querySelectorAll('th,td')].map((c) => (c.textContent ?? '').trim()).join(' | '))
+        .join('\n'),
     );
     return tables.join('\n\n').slice(0, 8000) || 'Sin tablas.';
   }
