@@ -53,7 +53,7 @@ const BROWSER_PAGE = html(`<p><input id="url" placeholder="https://www.linkedin.
 <button class="btn" onclick="reload()">Recargar</button>
 <button class="btn" onclick="typeIn()">Tipear texto</button> <button class="btn" onclick="keyIn()">Enviar tecla</button>
 <a href="/ui">← File browser</a> <span id="status"></span></p>
-<canvas id="c" width="1280" height="800" style="border:1px solid #444;cursor:crosshair;display:block"></canvas>
+<canvas id="c" width="1280" height="720" style="border:1px solid #444;cursor:crosshair;display:block"></canvas>
 <script>
 const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
@@ -154,8 +154,13 @@ export function createUiApp(): Hono {
 
   app.get('/ui/api/browser/frame', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    const frame = await browserFrame();
-    return c.json({ frame });
+    try {
+      const frame = await browserFrame();
+      return c.json({ frame });
+    } catch {
+      // Sin página abierta todavía: el cliente muestra el último frame o nada.
+      return c.json({ frame: null });
+    }
   });
 
   app.post('/ui/api/browser/input', async (c) => {
