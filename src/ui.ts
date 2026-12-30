@@ -80,14 +80,9 @@ reload();
 export function createUiApp(): Hono {
   const app = new Hono();
 
-  app.get('/ui', (c) => {
-    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    return c.html(TREE_PAGE);
-  });
-  app.get('/ui/browser', (c) => {
-    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    return c.html(BROWSER_PAGE);
-  });
+  // Las páginas HTML no exigen token: lo pide el JS del navegador en el primer fetch.
+  app.get('/ui', (c) => c.html(TREE_PAGE));
+  app.get('/ui/browser', (c) => c.html(BROWSER_PAGE));
 
   app.get('/ui/api/tree', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
