@@ -171,9 +171,11 @@ export async function extractPage(selector: string, kind: 'text' | 'links' | 'ta
   }
   if (kind === 'tables') {
     const tables = await root.locator('table').evaluateAll((els) =>
-      [...el.querySelectorAll('tr')]
-        .map((tr) => [...tr.querySelectorAll('th,td')].map((c) => (c.textContent ?? '').trim()).join(' | '))
-        .join('\n'),
+      els.map((el) =>
+        [...el.querySelectorAll('tr')]
+          .map((tr) => [...tr.querySelectorAll('th,td')].map((c) => (c.textContent ?? '').trim()).join(' | '))
+          .join('\n'),
+      ),
     );
     return tables.join('\n\n').slice(0, 8000) || 'Sin tablas.';
   }
