@@ -18,6 +18,91 @@ El índice queda en `<workspace>/README.md`; el agente lo lee al empezar y sabe 
 
 Después agregá el servicio en docker-compose apuntando `WORKSPACE_MCP_HOST_DIR` a la carpeta creada.
 
+## Uso recomendado: un servicio por workspace
+
+Cada workspace es una instancia independiente del servidor, con su propia carpeta, token y URL pública. Así un agente conectado al workspace A no ve nada del workspace B. Todos los servicios pueden compartir el mismo `docker-compose.yml`; solo cambia la carpeta montada, el token y el host de Traefik:
+
+```yaml
+services:
+  phinx-workspace-mcp:
+    image: ghcr.io/lucianomocchegiani/workspace-mcp:latest
+    restart: unless-stopped
+    environment:
+      WORKSPACE_MCP_ROOTS: /workspace
+      WORKSPACE_MCP_HOST: 0.0.0.0
+      WORKSPACE_MCP_PORT: 3040
+      WORKSPACE_MCP_TOKEN: "<token-unico-de-este-workspace>"
+      WORKSPACE_MCP_ENABLE_TERMINAL: "true"
+      WORKSPACE_MCP_READ_ONLY: "false"
+      # Opcional: búsqueda web y navegador
+      # WORKSPACE_MCP_BRAVE_API_KEY: "<brave-key>"
+      # WORKSPACE_MCP_ENABLE_BROWSER: "true"
+      # WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"   # preferí un allowlist explícito
+      # WORKSPACE_MCP_BROWSER_STORAGE_STATE: /workspace/linkedin-storage-state.json
+    volumes:
+      # Carpeta creada por ws-create.sh, montada como único sandbox
+      - /srv/agent-sandbox/phinx:/workspace
+    ports:
+      - "127.0.0.1:3040:3040"   # solo loopback; el acceso externo va por Traefik
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.phinx-ws.rule=Host(`phinx-workspace-mcp.ejemplo.xyz`)"
+      - traefik.http.routers.phinx-ws.entrypoints=websecure
+      - traefik.http.routers.phinx-ws.tls.certresolver=letsencrypt
+      - traefik.http.routers.phinx-ws.service=phinx-ws
+      - traefik.http.services.phinx-ws.loadbalancer.server.port=3040
+
+  # Otro workspace = copiar el bloque, cambiar carpeta/token/host/puerto
+  faciliter-workspace-mcp:
+    image: ghcr.io/lucianomocchegiani/workspace-mcp:latest
+    restart: unless-stopped
+    environment:
+      WORKSPACE_MCP_ROOTS: /workspace
+      WORKSPACE_MCP_HOST: 0.0.0.0
+      WORKSPACE_MCP_PORT: 3040
+      WORKSPACE_MCP_TOKEN: "<otro-token>"
+      WORKSPACE_MCP_ENABLE_TERMINAL: "true"
+      WORKSPACE_MCP_READ_ONLY: "false"
+    volumes:
+      - /srv/agent-sandbox/faciliter:/workspace
+    ports:
+      - "127.0.0.1:3041:3040"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.faciliter-ws.rule=Host(`faciliter-workspace-mcp.ejemplo.xyz`)"
+      - traefik.http.routers.faciliter-ws.entrypoints=websecure
+      - traefik.http.routers.faciliter-ws.tls.certresolver=letsencrypt
+      - traefik.http.routers.faciliter-ws.service=faciliter-ws
+      - traefik.http.services.faciliter-ws.loadbalancer.server.port=3040
+```
+
+Flujo completo para un workspace nuevo:
+
+```bash
+# 1. Crear la carpeta con los repos y el índice
+./scripts/ws-create.sh miws https://github.com/org/repo-a https://github.com/org/repo-b
+
+# 2. Generar un token único y ponerlo en el compose
+openssl rand -hex 24
+
+# 3. Copiar el bloque de servicio, cambiar nombre/carpeta/token/host de Traefik
+# 4. docker compose up -d miws-workspace-mcp
+
+# 5. En Agent Runtime, agregar el MCP con la URL pública y el header del token:
+#    { "miws": { "url": "https://miws-workspace-mcp.ejemplo.xyz/mcp",
+#                "headers": { "X-Workspace-MCP-Token": "<token>" }, "optional": true } }
+```
+
+Recomendaciones de hardening (ya incluidas en el ejemplo): `cap_drop: [ALL]`, `no-new-privileges`, límites de memoria/CPU, puerto publicado solo en loopback y Traefik con TLS al frente. `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"` es cómodo para pruebas pero permite que el agente navegue a cualquier sitio (con SSRF contra servicios locales bloqueado); en producción preferí listar los orígenes exactos.
+
 ## Herramientas
 
 | Tool | Qué hace |
