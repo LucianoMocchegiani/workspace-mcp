@@ -1,5 +1,4 @@
 import { activePage, openBrowserPage } from './browser.js';
-import { config } from './config.js';
 
 /** Copia el permalink del post desde el menú de controles (no está en el DOM). */
 async function copyPostLink(page: any, mid: string): Promise<string> {
@@ -22,9 +21,7 @@ export async function linkedinPost(url: string): Promise<string> {
   if (!/(^|\.)linkedin\.com$/.test(new URL(url).hostname)) {
     throw new Error('Solo se aceptan URLs de linkedin.com');
   }
-  if (!config.browserStorageState) {
-    throw new Error('Falta WORKSPACE_MCP_BROWSER_STORAGE_STATE (exportá la sesión de LinkedIn).');
-  }
+  // La sesión vive en el singleton (login por /ui/browser); sin env var no hace falta nada.
   await openBrowserPage(url);
   const page = await activePage();
   await page.waitForSelector('[data-testid="expandable-text-box"]', { timeout: 15_000 }).catch(() => {});
@@ -36,7 +33,7 @@ export async function linkedinPost(url: string): Promise<string> {
     const text = box ? ((box.innerText ?? '') as string).trim() : '';
     return {
       text,
-      emails: [...new Set((text.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? []))],
+      emails: [...new Set((text.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [])],
     };
   });
 
@@ -49,9 +46,7 @@ export async function linkedinPost(url: string): Promise<string> {
  * text ≤280, emails, url del perfil, postUrl del post).
  */
 export async function linkedinFeed(limit = 20): Promise<string> {
-  if (!config.browserStorageState) {
-    throw new Error('Falta WORKSPACE_MCP_BROWSER_STORAGE_STATE (exportá la sesión de LinkedIn).');
-  }
+  // La sesión vive en el singleton (login por /ui/browser).
   await openBrowserPage('https://www.linkedin.com/feed/');
   const page = await activePage();
   await page.waitForSelector('[data-testid="mainFeed"]', { timeout: 15_000 }).catch(() => {});
@@ -81,7 +76,7 @@ export async function linkedinFeed(limit = 20): Promise<string> {
       for (const el of [...feed.children]) {
         const lines = ((el.innerText ?? '') as string).split('\n').map((s: string) => s.trim()).filter(Boolean);
         if (lines[0] !== 'Publicación en el feed') continue;
-        const badge = lines.findIndex((l: string, i2: number) => i2 > 0 && /^•\s*\d/.test(l));
+        const badge = lines.findIndex((l: any, i2: number) => i2 > 0 && /^•\s*\d/.test(l));
         const author = badge > 0 ? lines[badge - 1] : '';
         const links = [...el.querySelectorAll('a[href*="/in/"]')].map((a: any) => ({
           h: a.getAttribute('href') as string,
