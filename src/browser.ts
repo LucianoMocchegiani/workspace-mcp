@@ -1,6 +1,17 @@
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
+import { mkdirSync, existsSync } from 'node:fs';
 import { config } from './config.js';
 import { isBrowserUrlAllowed } from './browser-security.js';
+
+// Persistencia de sesión (ej. LinkedIn): sobrevive a reinicios del contenedor si el cwd es un volumen montado.
+const STATE_FILE = process.env.WORKSPACE_MCP_BROWSER_STATE_FILE || '.linkedin-state.json';
+
+async function saveState(current: BrowserContext): Promise<void> {
+  try {
+    mkdirSync(process.cwd(), { recursive: true });
+    await current.storageState({ path: STATE_FILE });
+  } catch { /* si falla el save, la sesión sigue viva en memoria */ }
+}
 
 let browser: Browser | undefined;
 let context: BrowserContext | undefined;
@@ -29,9 +40,10 @@ export async function openBrowserPage(raw: string): Promise<string> {
     // --disable-dev-shm-usage: evita "Page crashed" del renderer en contenedores con /dev/shm chico (páginas pesadas como LinkedIn).
     browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage'] });
   if (!context) {
+    const persisted = existsSync(STATE_FILE) ? STATE_FILE : config.browserStorageState;
     context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
-      ...(config.browserStorageState ? { storageState: config.browserStorageState } : {}),
+      ...(persisted ? { storageState: persisted } : {}),
     });
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await context.route('**/*', (route) => {
@@ -49,6 +61,8 @@ export async function openBrowserPage(raw: string): Promise<string> {
     if (message.type() === 'error') errors.push(message.text());
   });
   const response = await page.goto(raw, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+  // Guardo cookies/storage después de navegar: si el usuario loguea en LinkedIn, la sesión queda en disco.
+  await saveState(context);
   return `Abierta ${page.url()}${response ? ` (HTTP ${response.status()})` : ''}`;
 }
 
