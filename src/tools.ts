@@ -169,6 +169,20 @@ export async function listDir(input: string, depth = 1): Promise<string> {
   return lines.join('\n');
 }
 
+/** Igual que listDir pero estructurado, para la UI web. */
+export async function listDirEntries(input: string): Promise<Array<{ name: string; path: string; isDir: boolean; blocked: boolean }>> {
+  const root = await resolveAllowed(input);
+  const entries = await readdir(root, { withFileTypes: true });
+  return entries
+    .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name))
+    .map((entry) => ({
+      name: entry.name,
+      path: join(root, entry.name),
+      isDir: entry.isDirectory(),
+      blocked: !entry.isDirectory() && isSecretFile(join(root, entry.name)),
+    }));
+}
+
 export async function readTextFile(input: string, offset = 1, limit = DEFAULT_READ_LINES): Promise<string> {
   const path = await resolveAllowed(input);
   const text = await readText(path, MAX_READ_BYTES);
