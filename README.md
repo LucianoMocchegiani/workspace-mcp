@@ -11,12 +11,97 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 ```bash
 ./scripts/ws-create.sh <nombre> <repo-url>... [repo-url...]
 # Ejemplo:
-./scripts/ws-create.sh phinx https://github.com/LucianoMocchegiani/agent-runtime
+./scripts/ws-create.sh mi-proyecto https://github.com/usuario/mi-repo
 ```
 
 El índice queda en `<workspace>/README.md`; el agente lo lee al empezar y sabe qué repos tiene disponibles. Para agregar repos después, corré el script de nuevo o cloná a mano y agregá la línea al índice.
 
-Después agregá el servicio en docker-compose apuntando `WORKSPACE_MCP_HOST_DIR` a la carpeta creada.
+Después agregá el servicio en docker-compose apuntando el volumen a la carpeta creada.
+
+## Uso recomendado: un servicio por workspace
+
+Cada workspace es una instancia independiente del servidor, con su propia carpeta, token y URL pública. Así un agente conectado al workspace A no ve nada del workspace B. Todos los servicios pueden compartir el mismo `docker-compose.yml`; solo cambia la carpeta montada, el token y el host del proxy:
+
+```yaml
+services:
+  workspace-a-mcp:
+    image: ghcr.io/lucianomocchegiani/workspace-mcp:latest
+    restart: unless-stopped
+    environment:
+      WORKSPACE_MCP_ROOTS: /workspace
+      WORKSPACE_MCP_HOST: 0.0.0.0
+      WORKSPACE_MCP_PORT: 3040
+      WORKSPACE_MCP_TOKEN: "<token-unico-de-este-workspace>"
+      WORKSPACE_MCP_ENABLE_TERMINAL: "true"
+      WORKSPACE_MCP_READ_ONLY: "false"
+      # Opcional: búsqueda web y navegador
+      # WORKSPACE_MCP_BRAVE_API_KEY: "<brave-key>"
+      # WORKSPACE_MCP_ENABLE_BROWSER: "true"
+      # WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"   # preferí un allowlist explícito
+      # WORKSPACE_MCP_BROWSER_STORAGE_STATE: /workspace/<archivo-de-sesion>.json
+    volumes:
+      # Carpeta creada por ws-create.sh, montada como único sandbox
+      - /srv/agent-sandbox/workspace-a:/workspace
+    ports:
+      - "127.0.0.1:3040:3040"   # solo loopback; el acceso externo va por proxy con TLS
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.workspace-a.rule=Host(`workspace-a-mcp.ejemplo.xyz`)"
+      - traefik.http.routers.workspace-a.entrypoints=websecure
+      - traefik.http.routers.workspace-a.tls.certresolver=letsencrypt
+      - traefik.http.routers.workspace-a.service=workspace-a
+      - traefik.http.services.workspace-a.loadbalancer.server.port=3040
+
+  # Otro workspace = copiar el bloque, cambiar carpeta/token/host/puerto
+  workspace-b-mcp:
+    image: ghcr.io/lucianomocchegiani/workspace-mcp:latest
+    restart: unless-stopped
+    environment:
+      WORKSPACE_MCP_ROOTS: /workspace
+      WORKSPACE_MCP_HOST: 0.0.0.0
+      WORKSPACE_MCP_PORT: 3040
+      WORKSPACE_MCP_TOKEN: "<otro-token>"
+      WORKSPACE_MCP_ENABLE_TERMINAL: "true"
+      WORKSPACE_MCP_READ_ONLY: "false"
+    volumes:
+      - /srv/agent-sandbox/workspace-b:/workspace
+    ports:
+      - "127.0.0.1:3041:3040"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 2
+    labels:
+      - traefik.enable=true
+      - "traefik.http.routers.workspace-b.rule=Host(`workspace-b-mcp.ejemplo.xyz`)"
+      - traefik.http.routers.workspace-b.entrypoints=websecure
+      - traefik.http.routers.workspace-b.tls.certresolver=letsencrypt
+      - traefik.http.routers.workspace-b.service=workspace-b
+      - traefik.http.services.workspace-b.loadbalancer.server.port=3040
+```
+
+Flujo completo para un workspace nuevo:
+
+```bash
+# 1. Crear la carpeta con los repos y el índice
+./scripts/ws-create.sh miws https://github.com/org/repo-a https://github.com/org/repo-b
+
+# 2. Generar un token único y ponerlo en el compose
+openssl rand -hex 24
+
+# 3. Copiar el bloque de servicio, cambiar nombre/carpeta/token/host del proxy
+# 4. docker compose up -d workspace-a-mcp
+
+# 5. En Agent Runtime, agregar el MCP con la URL pública y el header del token:
+#    { "miws": { "url": "https://workspace-a-mcp.ejemplo.xyz/mcp",
+#                "headers": { "X-Workspace-MCP-Token": "<token>" }, "optional": true } }
+```
+
+Recomendaciones de hardening (ya incluidas en el ejemplo): `cap_drop: [ALL]`, `no-new-privileges`, límites de memoria/CPU, puerto publicado solo en loopback y proxy con TLS al frente. `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"` es cómodo para pruebas pero permite que el agente navegue a cualquier sitio; en producción preferí listar los orígenes exactos.
 
 ## Herramientas
 
