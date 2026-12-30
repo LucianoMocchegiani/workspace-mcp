@@ -3,8 +3,8 @@ import { mkdirSync, existsSync } from 'node:fs';
 import { config } from './config.js';
 import { isBrowserUrlAllowed } from './browser-security.js';
 
-// Persistencia de sesión (ej. LinkedIn): sobrevive a reinicios del contenedor si el cwd es un volumen montado.
-const STATE_FILE = process.env.WORKSPACE_MCP_BROWSER_STATE_FILE || '.linkedin-state.json';
+// Persistencia de sesión (LinkedIn o cualquier sitio): sobrevive a reinicios del contenedor si el cwd es un volumen montado.
+const STATE_FILE = process.env.WORKSPACE_MCP_BROWSER_STATE_FILE || '.storage-state.json';
 
 async function saveState(current: BrowserContext): Promise<void> {
   try {
@@ -63,7 +63,7 @@ export async function openBrowserPage(raw: string): Promise<string> {
     if (message.type() === 'error') errors.push(message.text());
   });
   const response = await page.goto(raw, { waitUntil: 'domcontentloaded', timeout: 20_000 });
-  // Guardo cookies/storage después de navegar: si el usuario loguea en LinkedIn, la sesión queda en disco.
+  // Guardo cookies/storage después de navegar: si el usuario loguea, la sesión queda en disco.
   await saveState(context);
   return `Abierta ${page.url()}${response ? ` (HTTP ${response.status()})` : ''}`;
 }
@@ -143,13 +143,13 @@ async function resolveTarget(current: Page, raw: string): Promise<Locator> {
     const found = await pickVisible(make(), last);
     if (found) return found;
   }
-  throw new Error(`No encontré un elemento visible que coincida con \"${raw}\". Usá browser_axtree para ver la página.`);
+  throw new Error(`No encontré un elemento visible que coincida con "${raw}". Usá browser_axtree para ver la página.`);
 }
 
 export async function clickElement(raw: string): Promise<string> {
   const current = await getPage();
   await (await resolveTarget(current, raw)).click({ timeout: 10_000 });
-  return `Click en \"${raw}\" → ${current.url()}`;
+  return `Click en "${raw}" → ${current.url()}`;
 }
 
 export async function typeInto(raw: string, text: string, submit: boolean): Promise<string> {
@@ -157,7 +157,7 @@ export async function typeInto(raw: string, text: string, submit: boolean): Prom
   const target = await resolveTarget(current, raw);
   await target.fill(text, { timeout: 10_000 });
   if (submit) await target.press('Enter');
-  return `Texto escrito en \"${raw}\"${submit ? ' y Enter enviado' : ''}`;
+  return `Texto escrito en "${raw}"${submit ? ' y Enter enviado' : ''}`;
 }
 
 export async function extractPage(selector: string, kind: 'text' | 'links' | 'tables'): Promise<string> {
