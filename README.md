@@ -2,6 +2,22 @@
 
 Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente: leer, buscar y escribir archivos, además de búsqueda web opcional y ejecución de comandos opcional.
 
+**Para qué está destinado:** darle a un agente (Agent Runtime, Claude, etc.) un entorno de trabajo aislado por proyecto. Cada instancia del servidor monta una carpeta del host como único sandbox (`/workspace`), con token propio, así el agente solo ve lo que debe ver: los repos de ese workspace, ni más ni menos. Está pensado para correr en Docker, una instancia por workspace, en un VPS o en tu PC.
+
+## Crear un workspace nuevo
+
+`scripts/ws-create.sh` clona los repos que le pases en una carpeta nueva y genera el `README.md` (índice) automáticamente:
+
+```bash
+./scripts/ws-create.sh <nombre> <repo-url>... [repo-url...]
+# Ejemplo:
+./scripts/ws-create.sh phinx https://github.com/LucianoMocchegiani/agent-runtime
+```
+
+El índice queda en `<workspace>/README.md`; el agente lo lee al empezar y sabe qué repos tiene disponibles. Para agregar repos después, corré el script de nuevo o cloná a mano y agregá la línea al índice.
+
+Después agregá el servicio en docker-compose apuntando `WORKSPACE_MCP_HOST_DIR` a la carpeta creada.
+
 ## Herramientas
 
 | Tool | Qué hace |
