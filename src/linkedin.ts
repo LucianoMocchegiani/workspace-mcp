@@ -33,7 +33,7 @@ export async function linkedinPost(url: string): Promise<string> {
     const text = box ? ((box.innerText ?? '') as string).trim() : '';
     return {
       text,
-      emails: [...new Set((text.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [])],
+      emails: [...new Set((text.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? []))],
     };
   });
 
