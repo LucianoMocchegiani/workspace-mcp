@@ -25,7 +25,9 @@ export async function activePage(): Promise<Page> {
 
 export async function openBrowserPage(raw: string): Promise<string> {
   assertAllowed(raw);
-  if (!browser) browser = await chromium.launch({ headless: true });
+  if (!browser)
+    // --disable-dev-shm-usage: evita "Page crashed" del renderer en contenedores con /dev/shm chico (páginas pesadas como LinkedIn).
+    browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage'] });
   if (!context) {
     context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
