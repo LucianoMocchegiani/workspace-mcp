@@ -11,20 +11,20 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 ```bash
 ./scripts/ws-create.sh <nombre> <repo-url>... [repo-url...]
 # Ejemplo:
-./scripts/ws-create.sh phinx https://github.com/LucianoMocchegiani/agent-runtime
+./scripts/ws-create.sh mi-proyecto https://github.com/usuario/mi-repo
 ```
 
 El índice queda en `<workspace>/README.md`; el agente lo lee al empezar y sabe qué repos tiene disponibles. Para agregar repos después, corré el script de nuevo o cloná a mano y agregá la línea al índice.
 
-Después agregá el servicio en docker-compose apuntando `WORKSPACE_MCP_HOST_DIR` a la carpeta creada.
+Después agregá el servicio en docker-compose apuntando el volumen a la carpeta creada.
 
 ## Uso recomendado: un servicio por workspace
 
-Cada workspace es una instancia independiente del servidor, con su propia carpeta, token y URL pública. Así un agente conectado al workspace A no ve nada del workspace B. Todos los servicios pueden compartir el mismo `docker-compose.yml`; solo cambia la carpeta montada, el token y el host de Traefik:
+Cada workspace es una instancia independiente del servidor, con su propia carpeta, token y URL pública. Así un agente conectado al workspace A no ve nada del workspace B. Todos los servicios pueden compartir el mismo `docker-compose.yml`; solo cambia la carpeta montada, el token y el host del proxy:
 
 ```yaml
 services:
-  phinx-workspace-mcp:
+  workspace-a-mcp:
     image: ghcr.io/lucianomocchegiani/workspace-mcp:latest
     restart: unless-stopped
     environment:
@@ -38,26 +38,26 @@ services:
       # WORKSPACE_MCP_BRAVE_API_KEY: "<brave-key>"
       # WORKSPACE_MCP_ENABLE_BROWSER: "true"
       # WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"   # preferí un allowlist explícito
-      # WORKSPACE_MCP_BROWSER_STORAGE_STATE: /workspace/linkedin-storage-state.json
+      # WORKSPACE_MCP_BROWSER_STORAGE_STATE: /workspace/<archivo-de-sesion>.json
     volumes:
       # Carpeta creada por ws-create.sh, montada como único sandbox
-      - /srv/agent-sandbox/phinx:/workspace
+      - /srv/agent-sandbox/workspace-a:/workspace
     ports:
-      - "127.0.0.1:3040:3040"   # solo loopback; el acceso externo va por Traefik
+      - "127.0.0.1:3040:3040"   # solo loopback; el acceso externo va por proxy con TLS
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
     cpus: 2
     labels:
       - traefik.enable=true
-      - "traefik.http.routers.phinx-ws.rule=Host(`phinx-workspace-mcp.ejemplo.xyz`)"
-      - traefik.http.routers.phinx-ws.entrypoints=websecure
-      - traefik.http.routers.phinx-ws.tls.certresolver=letsencrypt
-      - traefik.http.routers.phinx-ws.service=phinx-ws
-      - traefik.http.services.phinx-ws.loadbalancer.server.port=3040
+      - "traefik.http.routers.workspace-a.rule=Host(`workspace-a-mcp.ejemplo.xyz`)"
+      - traefik.http.routers.workspace-a.entrypoints=websecure
+      - traefik.http.routers.workspace-a.tls.certresolver=letsencrypt
+      - traefik.http.routers.workspace-a.service=workspace-a
+      - traefik.http.services.workspace-a.loadbalancer.server.port=3040
 
   # Otro workspace = copiar el bloque, cambiar carpeta/token/host/puerto
-  faciliter-workspace-mcp:
+  workspace-b-mcp:
     image: ghcr.io/lucianomocchegiani/workspace-mcp:latest
     restart: unless-stopped
     environment:
@@ -68,7 +68,7 @@ services:
       WORKSPACE_MCP_ENABLE_TERMINAL: "true"
       WORKSPACE_MCP_READ_ONLY: "false"
     volumes:
-      - /srv/agent-sandbox/faciliter:/workspace
+      - /srv/agent-sandbox/workspace-b:/workspace
     ports:
       - "127.0.0.1:3041:3040"
     cap_drop: [ALL]
@@ -77,11 +77,11 @@ services:
     cpus: 2
     labels:
       - traefik.enable=true
-      - "traefik.http.routers.faciliter-ws.rule=Host(`faciliter-workspace-mcp.ejemplo.xyz`)"
-      - traefik.http.routers.faciliter-ws.entrypoints=websecure
-      - traefik.http.routers.faciliter-ws.tls.certresolver=letsencrypt
-      - traefik.http.routers.faciliter-ws.service=faciliter-ws
-      - traefik.http.services.faciliter-ws.loadbalancer.server.port=3040
+      - "traefik.http.routers.workspace-b.rule=Host(`workspace-b-mcp.ejemplo.xyz`)"
+      - traefik.http.routers.workspace-b.entrypoints=websecure
+      - traefik.http.routers.workspace-b.tls.certresolver=letsencrypt
+      - traefik.http.routers.workspace-b.service=workspace-b
+      - traefik.http.services.workspace-b.loadbalancer.server.port=3040
 ```
 
 Flujo completo para un workspace nuevo:
@@ -93,15 +93,15 @@ Flujo completo para un workspace nuevo:
 # 2. Generar un token único y ponerlo en el compose
 openssl rand -hex 24
 
-# 3. Copiar el bloque de servicio, cambiar nombre/carpeta/token/host de Traefik
-# 4. docker compose up -d miws-workspace-mcp
+# 3. Copiar el bloque de servicio, cambiar nombre/carpeta/token/host del proxy
+# 4. docker compose up -d workspace-a-mcp
 
 # 5. En Agent Runtime, agregar el MCP con la URL pública y el header del token:
-#    { "miws": { "url": "https://miws-workspace-mcp.ejemplo.xyz/mcp",
+#    { "miws": { "url": "https://workspace-a-mcp.ejemplo.xyz/mcp",
 #                "headers": { "X-Workspace-MCP-Token": "<token>" }, "optional": true } }
 ```
 
-Recomendaciones de hardening (ya incluidas en el ejemplo): `cap_drop: [ALL]`, `no-new-privileges`, límites de memoria/CPU, puerto publicado solo en loopback y Traefik con TLS al frente. `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"` es cómodo para pruebas pero permite que el agente navegue a cualquier sitio (con SSRF contra servicios locales bloqueado); en producción preferí listar los orígenes exactos.
+Recomendaciones de hardening (ya incluidas en el ejemplo): `cap_drop: [ALL]`, `no-new-privileges`, límites de memoria/CPU, puerto publicado solo en loopback y proxy con TLS al frente. `WORKSPACE_MCP_BROWSER_ALLOWED_ORIGINS: "*"` es cómodo para pruebas pero permite que el agente navegue a cualquier sitio; en producción preferí listar los orígenes exactos.
 
 ## Herramientas
 
