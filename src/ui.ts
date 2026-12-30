@@ -54,6 +54,7 @@ const BROWSER_PAGE = html(`<p><input id="url" placeholder="https://www.linkedin.
 <button class="btn" onclick="typeIn()">Tipear texto</button> <button class="btn" onclick="keyIn()">Enviar tecla</button>
 <a href="/ui">← File browser</a> <span id="status"></span></p>
 <canvas id="c" width="1280" height="720" style="border:1px solid #444;cursor:crosshair;display:block"></canvas>
+<div id="kb" style="margin-top:8px;max-width:700px"></div>
 <script>
 const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
@@ -74,6 +75,24 @@ c.addEventListener('click',async e=>{const {x,y}=evPos(e);await api('/ui/api/bro
 c.addEventListener('contextmenu',e=>{e.preventDefault();api('/ui/api/browser/input',{type:'key',key:'Enter'})});
 async function typeIn(){const text=prompt('Texto a tipear:');if(text)await api('/ui/api/browser/input',{type:'type',text})}
 async function keyIn(){const key=prompt('Tecla (Enter, Tab, Escape, Backspace, ArrowDown…):');if(key)await api('/ui/api/browser/input',{type:'key',key})}
+// Teclado virtual: cada tecla envía su carácter por la API, sin depender del foco de la página.
+let upper=false;
+const rowChars=['1234567890','@._-#+','abcdefghijklmnopqrstuvwxyz',''];
+function vkBtn(label,ch,special){const b=document.createElement('button');b.className='btn';b.textContent=label;
+ b.onclick=async()=>{if(special){await api('/ui/api/browser/input',{type:'key',key:ch})}
+  else{await api('/ui/api/browser/input',{type:'type',text:upper?ch.toUpperCase():ch});if(upper)toggleShift()}
+  document.getElementById('status').textContent=label+' ✓'};
+ return b}
+function toggleShift(){upper=!upper;document.getElementById('shift').textContent=upper?'MAYS ON':'Mays'}
+const kb=document.getElementById('kb');
+for(const row of rowChars){const div=document.createElement('div');
+ for(const ch of row)div.appendChild(vkBtn(ch,ch,false));kb.appendChild(div)}
+const actions=document.createElement('div');
+for(const [label,key] of [['Mays','__shift'],['Backspace','Backspace'],['Tab','Tab'],['Enter','Enter'],['Espacio','__space']])
+ actions.appendChild(label==='Mays'
+  ?(()=>{const b=vkBtn('Mays','',true);b.id='shift';b.onclick=toggleShift;return b})()
+  :vkBtn(label,key==='__space'?' ':key,true));
+kb.appendChild(actions);
 reload();
 </script>`);
 
