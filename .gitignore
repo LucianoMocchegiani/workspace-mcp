@@ -4,3 +4,4 @@ dist
 local/
 storageState.json
 *.storageState.json
+.linkedin-state.json
