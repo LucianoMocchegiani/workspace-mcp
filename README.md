@@ -11,7 +11,7 @@ Servidor MCP que pone carpetas autorizadas de una PC a disposición de un agente
 ```bash
 ./scripts/ws-create.sh <nombre> <repo-url>... [repo-url...]
 # Ejemplo:
-./scripts/ws-create.sh phinx https://github.com/LucianoMocchegiani/agent-runtime
+./scripts/ws-create.sh mi-proyecto https://github.com/usuario/mi-repo https://github.com/usuario/otro-repo
 ```
 
 El índice queda en `<workspace>/README.md`; el agente lo lee al empezar y sabe qué repos tiene disponibles. Para agregar repos después, corré el script de nuevo o cloná a mano y agregá la línea al índice.
