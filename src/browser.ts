@@ -3,8 +3,8 @@ import { mkdirSync, existsSync } from 'node:fs';
 import { config } from './config.js';
 import { isBrowserUrlAllowed } from './browser-security.js';
 
-// Persistencia de sesión (LinkedIn o cualquier sitio): sobrevive a reinicios del contenedor si el cwd es un volumen montado.
-const STATE_FILE = process.env.WORKSPACE_MCP_BROWSER_STATE_FILE || '.storage-state.json';
+// Persistencia de sesión: por defecto en /workspace (volumen montado en la VPS), fallback al cwd.
+const STATE_FILE = process.env.WORKSPACE_MCP_BROWSER_STATE_FILE || (existsSync('/workspace') ? '/workspace/.storage-state.json' : '.storage-state.json');
 
 async function saveState(current: BrowserContext): Promise<void> {
   try {
