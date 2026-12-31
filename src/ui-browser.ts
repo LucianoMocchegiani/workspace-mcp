@@ -16,7 +16,7 @@ let latestFrame: string | null = null;
 export async function ensureScreencast(): Promise<void> {
   const p = await activePage();
   if (cdp && attachedPage === p) return;
-  detach();
+  await detach();
   cdp = await p.context().newCDPSession(p);
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 1280, maxHeight: 800 });
   cdp.on('Page.screencastFrame', (frame) => {
@@ -26,21 +26,25 @@ export async function ensureScreencast(): Promise<void> {
   attachedPage = p;
 }
 
-function detach(): void {
-  try {
-    void cdp?.send('Page.stopScreencast');
-    void cdp?.detach();
-  } catch {
-    // la sesión ya estaba muerta
-  }
+// async porque la sesión puede estar muerta (target cerrado): el send/detach
+// rechaza y si queda void sin catch, la unhandledRejection tumba el proceso.
+async function detach(): Promise<void> {
+  const session = cdp;
   cdp = null;
   attachedPage = null;
   latestFrame = null;
+  if (!session) return;
+  try {
+    await session.send('Page.stopScreencast');
+    await session.detach();
+  } catch {
+    // la sesión ya estaba muerta
+  }
 }
 
 /** Abre la URL por el flujo normal del singleton (valida allowlist de orígenes). */
 export async function browserNavigate(url: string): Promise<string> {
-  detach();
+  await detach();
   const result = await openBrowserPage(url);
   await ensureScreencast();
   return result;
@@ -72,7 +76,7 @@ export async function browserInput(action: { type: string; x?: number; y?: numbe
 }
 
 export async function browserClose(): Promise<string> {
-  detach();
+  await detach();
   return closeBrowser();
 }
 
