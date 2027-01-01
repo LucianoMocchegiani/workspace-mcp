@@ -26,4 +26,4 @@ ENV WORKSPACE_MCP_ROOTS=/workspace \
 
 EXPOSE 3020
 
-CMD ["/bin/bash", "-c", "/usr/local/bin/ws-init.sh && exec node dist/index.js"]
+CMD ["/bin/bash", "-c", "bash /usr/local/bin/ws-init.sh && exec node dist/index.js"]
