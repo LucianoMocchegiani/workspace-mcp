@@ -26,4 +26,5 @@ ENV WORKSPACE_MCP_ROOTS=/workspace \
 
 EXPOSE 3020
 
-CMD ["/bin/bash", "-c", "/usr/local/bin/ws-init.sh && exec node dist/index.js"]
+# Los scripts se copian sin bit de ejecutable: pasarselos a bash como archivo evita "Permission denied".
+CMD ["/bin/bash", "-c", "bash /usr/local/bin/ws-init.sh && exec node dist/index.js"]
