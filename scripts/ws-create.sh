@@ -1,48 +1,43 @@
 #!/usr/bin/env bash
-# Crea un workspace con los repos indicados, para usarlo con workspace-mcp.
-#
-# Uso: ./scripts/ws-create.sh <nombre> <repo-url>...
-#
-# Ejemplo: ./scripts/ws-create.sh phinx https://github.com/LucianoMocchegiani/agent-runtime
-#
-# Variables de entorno:
-#   WORKSPACE_BASE_DIR   donde se crean los workspaces (default: /workspace)
-#
-# El script NO crea el servicio Docker: el compose del workspace-mcp se agrega a mano
-# apuntando a <base>/<nombre> como WORKSPACE_MCP_HOST_DIR.
 set -euo pipefail
 
-BASE_DIR="${WORKSPACE_BASE_DIR:-/workspace}"
+# Creates a shared workspace: clones repos directly into WORKSPACE_BASE_DIR
+# and keeps an index README.md at the root. Idempotent: existing repos are
+# skipped and new entries are appended to the README (never overwritten).
+# On first run it also installs itself at the workspace root as ws-create.sh
+# so subsequent runs use that copy by default.
 
-if [ $# -lt 2 ]; then
-  echo "Uso: $0 <nombre> <repo-url>..."
-  exit 1
+WORKSPACE_BASE_DIR="${WORKSPACE_BASE_DIR:-/workspace}"
+
+if [ $# -lt 1 ]; then
+    echo "Usage: $0 <repo-url>..." >&2
+    exit 1
 fi
 
-name="$1"; shift
-WS_DIR="$BASE_DIR/$name"
-
-if [ -e "$WS_DIR" ]; then
-  echo "Error: $WS_DIR ya existe"
-  exit 1
+SELF_INSTALLED="${WORKSPACE_BASE_DIR}/ws-create.sh"
+if [ ! -f "$SELF_INSTALLED" ] && [ "$0" != "$SELF_INSTALLED" ]; then
+    cp -- "$0" "$SELF_INSTALLED"
+    echo "Installed script at $SELF_INSTALLED"
 fi
 
-mkdir -p "$WS_DIR"
-
-repos=""
-for url in "$@"; do
-  repo_name="$(basename "$url" .git)"
-  echo "Clonando $repo_name..."
-  git clone --depth 1 "$url" "$WS_DIR/$repo_name"
-  repos="$repos- [$repo_name](./$repo_name/)"$'\n'
-done
-
-cat > "$WS_DIR/README.md" <<EOF
-# Workspace: $name
+if [ ! -f "${WORKSPACE_BASE_DIR}/README.md" ]; then
+    cat > "${WORKSPACE_BASE_DIR}/README.md" <<EOF
+# Workspace
 
 Repos disponibles:
 
-$repos
+> Nota para la IA: si clonás o creás un repo en este workspace, indexalo acá con el formato \`- [nombre](./nombre/)\` seguido de una breve descripción.
 EOF
+fi
 
-echo "Workspace creado en $WS_DIR"
+for url in "$@"; do
+    repo="$(basename "$url" .git)"
+    repo_path="${WORKSPACE_BASE_DIR}/${repo}"
+    if [ -d "$repo_path" ]; then
+        echo "Skip: $repo already exists in workspace"
+        continue
+    fi
+    echo "Cloning $url into $repo_path"
+    git clone --depth 1 "$url" "$repo_path"
+    printf -- '- [%s](./%s/)\n\n' "$repo" "$repo" >> "${WORKSPACE_BASE_DIR}/README.md"
+done
