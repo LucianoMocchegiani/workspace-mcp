@@ -17,6 +17,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist dist
+COPY scripts/ws-create.sh scripts/ws-init.sh /usr/local/bin/
 
 # La carpeta del host se monta en /workspace (ver docker-compose.yml).
 ENV WORKSPACE_MCP_ROOTS=/workspace \
@@ -25,4 +26,4 @@ ENV WORKSPACE_MCP_ROOTS=/workspace \
 
 EXPOSE 3020
 
-CMD ["node", "dist/index.js"]
+CMD ["/bin/bash", "-c", "/usr/local/bin/ws-init.sh && exec node dist/index.js"]
