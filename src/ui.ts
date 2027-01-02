@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { cp, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Hono } from 'hono';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
@@ -54,7 +54,7 @@ input::placeholder{color:var(--text-muted)}
 #tree ul{padding-left:16px}
 /* Al expandir una carpeta se conserva su <li> título y se anida el <ul> de hijos dentro. */
 li.dir>ul{margin:2px 0 2px 8px;border-left:1px solid var(--border)}
-/* Layout estilo VS Code: barra de actividad + sidebar con vistas intercambiables */
+/* Layout estilo VS Code: barra de actividad + sidebar + editor */
 .actbar{width:46px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px;flex-shrink:0}
 .actbar button{background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;padding:7px 9px;border-radius:6px;line-height:1}
 .actbar button:hover{color:var(--text-strong)}
@@ -98,6 +98,7 @@ document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset
 tree();
 </script>`);
 
+const EDITOR_MENU: [string, string][] = [['Abrir','open'],['Renombrar…','rename'],['Eliminar','delete'],['Cut','cut'],['Copy','copy'],['Copy Path','copypath'],['Paste','paste']];
 const EDITOR_PAGE = html(`<div class="actbar">
  <button id="ab-exp" class="on" title="Explorer (Ctrl+Shift+E)" onclick="setView('exp')">🗂️</button>
  <button id="ab-src" title="Search (Ctrl+Shift+F)" onclick="setView('src')">🔍</button>
@@ -123,6 +124,9 @@ const EDITOR_PAGE = html(`<div class="actbar">
   <div id="changes">…</div>
  </div>
 </nav>
+<div id="ctxmenu" style="display:none;position:fixed;z-index:99;background:var(--bg-panel);border:1px solid var(--border-input);border-radius:var(--radius-sm);min-width:160px;box-shadow:0 4px 16px #000a">
+ ${EDITOR_MENU.map(([label,act])=>`<div data-act="${act}" style="padding:6px 12px;cursor:pointer;font-size:12px" onmouseover="this.style.background='var(--accent)'" onmouseout="this.style.background=''" onclick="ctxAct('${act}')">${label}</div>`).join('')}
+</div>
 <main>
  <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
@@ -159,6 +163,18 @@ async function toggleDir(el,p){
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
  if(el.classList.contains('dir'))return toggleDir(el,p);
  location.href='/ui/editor?path='+encodeURIComponent(p)});
+let ctxPath='';
+document.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-path]');const m=document.getElementById('ctxmenu');
+ if(!el||!m){m.style.display='none';return}
+ e.preventDefault();ctxPath=el.dataset.path;m.style.display='';m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'});
+async function ctxAct(act){document.getElementById('ctxmenu').style.display='none';if(!ctxPath)return;
+ const name=ctxPath.split('/').pop();
+ if(act==='open')return location.href='/ui/editor?path='+encodeURIComponent(ctxPath);
+ if(act==='copypath')return navigator.clipboard.writeText(ctxPath);
+ if(act==='rename'){const n=prompt('Nuevo nombre:',name);if(!n||n===name)return;const r=await api('/ui/api/rename',{path:ctxPath,name:n});if(r.error)return alert(r.error);return tree()}
+ if(act==='delete'){if(!confirm('¿Eliminar '+ctxPath+'?'))return;const r=await api('/ui/api/delete',{path:ctxPath});if(r.error)return alert(r.error);if(ctxPath===path)location.href='/ui/editor';return tree()}
+ if(act==='cut'||act==='copy'){const r=await api('/ui/api/clipboard',{action:act,path:ctxPath});return alert(r.message||r.error)}
+ if(act==='paste'){const r=await api('/ui/api/clipboard',{action:'paste',target:ctxPath});if(r.error)return alert(r.error);return tree()}}
 let editor;
 require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
 require(['vs/editor/editor.main'],async()=>{
@@ -365,6 +381,70 @@ export function createUiApp(): Hono {
       const dir = await resolveAllowed(path, { write: true });
       await mkdir(dir, { recursive: true });
       return c.json({ ok: true, message: `Carpeta creada: ${displayPath(dir)}` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/rename', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path, name } = await c.req.json<{ path: string; name: string }>();
+    try {
+      const from = await resolveAllowed(path, { write: true });
+      if (!name || name.includes('/') || name === '.' || name === '..') throw new Error('nombre inválido');
+      const to = await resolveAllowed(`${dirname(path)}/${name}`, { write: true });
+      await rename(from, to);
+      return c.json({ ok: true, message: `Renombrado: ${displayPath(from)} → ${displayPath(to)}` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/delete', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path } = await c.req.json<{ path: string }>();
+    try {
+      const target = await resolveAllowed(path, { write: true });
+      await rm(target, { recursive: true });
+      return c.json({ ok: true, message: `Eliminado: ${displayPath(target)}` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  const clip = new Map<string, { path: string; cut: boolean }>();
+  const fileExists = async (p: string) => { try { await stat(p); return true; } catch { return false; } };
+  app.post('/ui/api/clipboard', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { action, path, target } = await c.req.json<{ action: 'cut' | 'copy' | 'paste'; path?: string; target?: string }>();
+    try {
+      if (action === 'cut' || action === 'copy') {
+        const p = await resolveAllowed(path ?? '', { write: action === 'cut' });
+        clip.set('item', { path: p, cut: action === 'cut' });
+        return c.json({ ok: true, message: `${action === 'cut' ? 'Cortado' : 'Copiado'}: ${displayPath(p)}` });
+      }
+      const item = clip.get('item');
+      if (!item) throw new Error('clipboard vacío');
+      const destDir = await resolveAllowed(target ?? '', { write: true });
+      const dest = `${destDir}/${item.path.split('/').pop()}`;
+      const destAllowed = await resolveAllowed(dest, { write: true });
+      if (item.cut) {
+        await rename(item.path, destAllowed);
+        clip.delete('item');
+      } else {
+        // colisión en copy: nombre único tipo "file (copy).txt" en vez de fallar
+        let d = destAllowed;
+        if (await fileExists(d)) {
+          const m = d.match(/^(.*?)(\.[^./]+)?$/)!;
+          let i = 2;
+          do { d = await resolveAllowed(`${m[1]} (copy${i > 2 ? ' ' + i : ''})${m[2] ?? ''}`, { write: true }); i++; } while (await fileExists(d));
+        }
+        await cp(item.path, d, { recursive: true });
+      }
+      return c.json({ ok: true, message: `Pegado en: ${displayPath(destAllowed)}` });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
       return c.json({ error: message }, 400);
