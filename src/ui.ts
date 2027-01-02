@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
 import { config } from './config.js';
-import { listDirEntries, readTextFile, searchText } from './tools.js';
+import { listDirEntries, readTextFile, searchText, writeTextFile } from './tools.js';
 import { browserClose, browserFrame, browserInput, browserNavigate, gitDiff } from './ui-browser.js';
 
 const auth = (c: { req: { header(name: string): string | undefined } }) =>
@@ -24,7 +24,8 @@ const TREE_PAGE = html(`<nav><div id="tree">cargando…</div></nav>
 <main>
  <p><input id="q" placeholder="buscar texto en el workspace (regex)"><button class="btn" onclick="doSearch()">Buscar</button>
     <button class="btn" onclick="doDiff()">Git diff</button>
-    <a href="/ui/browser">Navegador remoto →</a></p>
+    <a href="/ui/editor" style="margin-left:12px">Editor →</a>
+    <a href="/ui/browser" style="margin-left:12px">Navegador remoto →</a></p>
  <pre id="content"></pre>
 </main>
 <script>
@@ -35,9 +36,7 @@ async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',heade
  if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
 async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
-async function openPath(path,isDir){if(isDir)return;
- const d=await api('/ui/api/file?path='+encodeURIComponent(path));
- document.getElementById('content').textContent=d.content}
+async function openPath(path,isDir){if(isDir)return;location.href='/ui/editor?path='+encodeURIComponent(path)}
 async function doSearch(){const c=document.getElementById('content');c.textContent='buscando…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});c.textContent=d.results||d.error}
 async function doDiff(){const c=document.getElementById('content');c.textContent='…';
@@ -46,6 +45,49 @@ async function doDiff(){const c=document.getElementById('content');c.textContent
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
  if(el.className==='dir'){const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});el.outerHTML=await r.text();return}
  openPath(p)});
+tree();
+</script>`);
+
+const EDITOR_PAGE = html(`<nav><div id="tree">cargando…</div></nav>
+<main>
+ <p><span id="path">—</span> <button class="btn" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
+    <a href="/ui">← File browser</a> <span id="status"></span></p>
+ <div id="editor" style="height:calc(100vh - 70px)"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script>
+const t=localStorage.getItem('tok')||prompt('Token de acceso:');
+localStorage.setItem('tok',t);
+const H={'X-Workspace-MCP-Token':t};
+const path=new URLSearchParams(location.search).get('path')||'';
+document.getElementById('path').textContent=path||'(elegí un archivo en el árbol)';
+async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
+ return r.json()}
+async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
+document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
+ if(el.className==='dir'){const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});el.outerHTML=await r.text();return}
+ location.href='/ui/editor?path='+encodeURIComponent(p)});
+let editor;
+require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
+require(['vs/editor/editor.main'],async()=>{
+ editor=monaco.editor.create(document.getElementById('editor'),{theme:'vs-dark',automaticLayout:true});
+ if(path){
+  const d=await api('/ui/api/file?path='+encodeURIComponent(path));
+  if(d.error){document.getElementById('status').textContent=d.error;return}
+  editor.setValue(d.content);
+  const ext=path.split('.').pop();
+  const langs={ts:'typescript',js:'javascript',json:'json',md:'markdown',css:'css',html:'html',py:'python',sh:'shell',yml:'yaml',yaml:'yaml',sql:'sql'};
+  monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
+  document.getElementById('save').disabled=false;
+ }
+ editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,save);
+});
+async function save(){
+ const r=await api('/ui/api/save',{path,content:editor.getValue()});
+ document.getElementById('status').textContent=r.ok?'guardado ✓':r.error;
+ setTimeout(()=>document.getElementById('status').textContent='',2000);
+}
 tree();
 </script>`);
 
@@ -91,6 +133,7 @@ export function createUiApp(): Hono {
 
   // Las páginas HTML no exigen token: lo pide el JS del navegador en el primer fetch.
   app.get('/ui', (c) => c.html(TREE_PAGE));
+  app.get('/ui/editor', (c) => c.html(EDITOR_PAGE));
   app.get('/ui/browser', (c) => c.html(BROWSER_PAGE));
 
   app.get('/ui/api/tree', async (c) => {
@@ -144,6 +187,18 @@ export function createUiApp(): Hono {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
       return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/save', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path, content } = await c.req.json<{ path: string; content: string }>();
+    try {
+      const message = await writeTextFile(path, content);
+      return c.json({ ok: true, message });
+    } catch (error) {
+      const m = error instanceof Error ? error.message : 'error';
+      return c.json({ error: m }, 400);
     }
   });
 
