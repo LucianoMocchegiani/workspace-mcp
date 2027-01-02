@@ -89,4 +89,219 @@ let diffOn=false,fileModel;
 async function showDiff(){
  if(diffOn){editor.setModel(fileModel);diffOn=false;document.getElementById('diff').textContent='Diff';return}
  if(!path)return;
- const repo=path.includes('/')?path.slice(0,path.lastIndexOf('/')):'.',"diff":false;
+ const repo=path.includes('/')?path.slice(0,path.lastIndexOf('/')):'.';
+ const d=await api('/ui/api/diff',{repo});
+ if(d.error)return document.getElementById('status').textContent=d.error;
+ if(!fileModel)fileModel=editor.getModel();
+ const m=monaco.editor.createModel(d.diff||'(sin cambios sin commitear)','diff');
+ editor.setModel(m);diffOn=true;document.getElementById('diff').textContent='← Volver al archivo';
+}
+async function save(){
+ const r=await api('/ui/api/save',{path,content:editor.getValue()});
+ document.getElementById('status').textContent=r.ok?'guardado ✓':r.error;
+ setTimeout(()=>document.getElementById('status').textContent='',2000);
+}
+async function newFile(){const p=prompt('Ruta del nuevo archivo (relativa al workspace):');if(!p)return;
+ const r=await api('/ui/api/new-file',{path:p});if(r.error)return alert(r.error);tree();location.href='/ui/editor?path='+encodeURIComponent(p)}
+async function newDir(){const p=prompt('Ruta de la nueva carpeta:');if(!p)return;
+ const r=await api('/ui/api/new-dir',{path:p});if(r.error)return alert(r.error);tree()}
+document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefault();
+ const r=await api('/ui/api/terminal',{command:document.getElementById('tcmd').value,cwd:document.getElementById('tcwd').value||undefined});
+ document.getElementById('tout').textContent=r.output??r.error;
+ document.getElementById('tcmd').value='';tree()});
+tree();
+</script>`);
+
+const BROWSER_PAGE = html(`<p><input id="url" placeholder="https://www.linkedin.com/login"><button class="btn" onclick="go()">Ir</button>
+<button class="btn" onclick="reload()">Recargar</button>
+<button class="btn" onclick="typeIn()">Tipear texto</button> <button class="btn" onclick="keyIn()">Enviar tecla</button>
+<a href="/ui">← File browser</a> <span id="status"></span></p>
+<canvas id="c" width="1280" height="720" style="border:1px solid #444;cursor:crosshair;display:block"></canvas>
+<script>
+const t=localStorage.getItem('tok')||prompt('Token de acceso:');
+localStorage.setItem('tok',t);
+const H={'X-Workspace-MCP-Token':t};
+const c=document.getElementById('c'),ctx=c.getContext('2d');
+async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ if(r.status===401){alert('Token inválido');throw 0}return r.json()}
+async function go(){const u=document.getElementById('url').value;document.getElementById('status').textContent='navegando…';
+ await api('/ui/api/browser/navigate',{url:u});document.getElementById('status').textContent='ok';poll()}
+async function reload(){await api('/ui/api/browser/navigate',{url:location.origin+'/ui'});poll()}
+function poll(){setInterval(async()=>{try{
+ const r=await fetch('/ui/api/browser/frame',{headers:H});
+ if(r.status!==200)return;const d=await r.json();
+ if(d.frame){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,c.width,c.height);img.src='data:image/jpeg;base64,'+d.frame}
+}catch(e){}},400)}
+function evPos(e){const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}}
+c.addEventListener('click',async e=>{const {x,y}=evPos(e);await api('/ui/api/browser/input',{type:'click',x:Math.round(x),y:Math.round(y)})});
+c.addEventListener('contextmenu',e=>{e.preventDefault();api('/ui/api/browser/input',{type:'key',key:'Enter'})});
+// Reenvío del teclado físico al navegador remoto; ignora los inputs locales (url, prompts) para no duplicar.
+document.addEventListener('keydown',async e=>{
+ const el=document.activeElement;
+ if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable))return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const special=['Enter','Tab','Backspace','Escape','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'];
+ if(special.includes(e.key)){e.preventDefault();await api('/ui/api/browser/input',{type:'key',key:e.key});return}
+ if(e.key.length===1){e.preventDefault();await api('/ui/api/browser/input',{type:'type',text:e.key})}
+});
+async function typeIn(){const text=prompt('Texto a tipear:');if(text)await api('/ui/api/browser/input',{type:'type',text})}
+async function keyIn(){const key=prompt('Tecla (Enter, Tab, Escape, Backspace, ArrowDown…):');if(key)await api('/ui/api/browser/input',{type:'key',key})}
+reload();
+</script>`);
+
+export function createUiApp(): Hono {
+  const app = new Hono();
+
+  // Las páginas HTML no exigen token: lo pide el JS del navegador en el primer fetch.
+  app.get('/ui', (c) => c.html(TREE_PAGE));
+  app.get('/ui/editor', (c) => c.html(EDITOR_PAGE));
+  app.get('/ui/browser', (c) => c.html(BROWSER_PAGE));
+
+  app.get('/ui/api/tree', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    try {
+      const path = c.req.query('path') ?? config.roots[0];
+      const entries = await listDirEntries(path);
+      const rows = entries.map((e) => {
+        const label = e.blocked ? `${e.name} [bloqueado]` : e.name;
+        const cls = e.isDir ? 'dir' : 'file';
+        return `<li class="${cls}" data-path="${e.path}" data-dir="${e.isDir}">${label}${e.isDir ? '/' : ''}</li>`;
+      });
+      return c.body(`<ul>${rows.join('')}</ul>`, 200, { 'Content-Type': 'text/html; charset=utf-8' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.get('/ui/api/file', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const path = c.req.query('path');
+    if (!path) return c.json({ error: 'path requerido' }, 400);
+    try {
+      const content = await readTextFile(path, 1, 2000);
+      return c.json({ content });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/search', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { pattern, glob, path } = await c.req.json<{ pattern: string; glob?: string; path?: string }>();
+    try {
+      const results = await searchText(pattern, { glob, path });
+      return c.json({ results });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/diff', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { repo } = await c.req.json<{ repo: string }>();
+    try {
+      const diff = await gitDiff(repo, config.roots);
+      return c.json({ diff });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/save', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path, content } = await c.req.json<{ path: string; content: string }>();
+    try {
+      const message = await writeTextFile(path, content);
+      return c.json({ ok: true, message });
+    } catch (error) {
+      const m = error instanceof Error ? error.message : 'error';
+      return c.json({ error: m }, 400);
+    }
+  });
+
+  app.post('/ui/api/new-file', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path, content } = await c.req.json<{ path: string; content?: string }>();
+    try {
+      const message = await writeTextFile(path, content ?? '');
+      return c.json({ ok: true, message });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/new-dir', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path } = await c.req.json<{ path: string }>();
+    try {
+      const dir = await resolveAllowed(path, { write: true });
+      await mkdir(dir, { recursive: true });
+      return c.json({ ok: true, message: `Carpeta creada: ${displayPath(dir)}` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/terminal', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { command, cwd } = await c.req.json<{ command: string; cwd?: string }>();
+    try {
+      const output = await runTerminal(command, cwd);
+      return c.json({ ok: true, output });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/browser/navigate', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { url } = await c.req.json<{ url: string }>();
+    try {
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocolo no permitido');
+      await browserNavigate(parsed.toString());
+      return c.json({ ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.get('/ui/api/browser/frame', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    try {
+      const frame = await browserFrame();
+      return c.json({ frame });
+    } catch {
+      // Sin página abierta todavía: el cliente muestra el último frame o nada.
+      return c.json({ frame: null });
+    }
+  });
+
+  app.post('/ui/api/browser/input', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const action = await c.req.json<{ type: string; x?: number; y?: number; text?: string; key?: string }>();
+    try {
+      await browserInput(action);
+      return c.json({ ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/browser/close', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    await browserClose();
+    return c.json({ ok: true });
+  });
+
+  return app;
+}
