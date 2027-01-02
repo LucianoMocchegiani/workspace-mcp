@@ -57,6 +57,9 @@ input::placeholder{color:var(--text-muted)}
 .chg-repo{color:var(--text-strong);font-size:12px;letter-spacing:.5px;margin:10px 0 4px}
 .chg-repo b{color:var(--accent)}
 .chg-file{cursor:pointer;color:var(--text-muted);padding:2px 0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-item{cursor:pointer;padding:2px 0;font-size:13px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-item:hover{color:var(--text)}
+.sr-item b{color:var(--text)}
 .chg-file:hover{color:var(--text-strong)}
 .chg-badge{display:inline-block;min-width:18px;text-align:center;font-size:11px;color:var(--success);border:1px solid var(--border);border-radius:4px;padding:0 2px}
 #tree ul{padding-left:16px}
@@ -164,8 +167,11 @@ async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=aw
 async function changes(){const r=await fetch('/ui/api/changes',{headers:H});const d=await r.json();
  const el=document.getElementById('changes');
  el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(sin cambios sin commitear)'}
-async function doSearch(){const el=document.getElementById('sres');el.textContent='buscando…';
- const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});el.textContent=d.results||d.error}
+async function doSearch(){const el=document.getElementById('sres');el.textContent='searching…';
+ const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});
+ const txt=d.results||d.error||'';
+ el.innerHTML=txt.split('\n').map(l=>{const m=l.match(/^(.+):(\d+): /);
+  return m?'<div class="sr-item" data-path="'+m[1].replace(/"/g,'&quot;')+'" data-line="'+m[2]+'"><b>'+m[1]+':'+m[2]+'</b> '+l.slice(m[0].length)+'</div>':l}).join('\n')}
 async function toggleDir(el,p){
  const nested=el.querySelector(':scope>ul');
  if(nested){nested.style.display=nested.style.display==='none'?'':'none';return}
@@ -173,7 +179,7 @@ async function toggleDir(el,p){
  el.insertAdjacentHTML('beforeend',await r.text())}
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
  if(el.classList.contains('dir'))return toggleDir(el,p);
- if(ready)return openInPlace(p);pending=p});
+ if(ready)return openInPlace(p,el.dataset?.line);pending=p});
 let ctxPath='';
 document.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-path]');const m=document.getElementById('ctxmenu');
  if(!el||!m){m.style.display='none';return}
@@ -191,7 +197,7 @@ async function ctxAct(act){document.getElementById('ctxmenu').style.display='non
 let editor,ready=false,pending='';
 let previewOn=false;
 const IMG_EXT=['png','jpg','jpeg','gif','webp','bmp','ico'];
-async function openInPlace(p){
+async function openInPlace(p,line){
  path=p;
  previewOn=false;
  document.getElementById('path').textContent=p;
@@ -207,7 +213,7 @@ async function openInPlace(p){
   viewer.innerHTML='<img src="/ui/api/raw?path='+encodeURIComponent(p)+'&t='+localStorage.getItem('tok')+'" style="max-width:100%;max-height:100%" alt="'+p+'">';
   document.getElementById('save').disabled=true;document.getElementById('diff').disabled=true;
   return}
- viewer.style.display='none';document.getElementById('editor').style.display='';
+ viewer.style.display='none';viewer.classList.remove('md-body');document.getElementById('editor').style.display='';
  const d=await api('/ui/api/file?path='+encodeURIComponent(p));
  if(d.error){document.getElementById('status').textContent=d.error;return}
  editor.setValue(d.content);
@@ -215,6 +221,7 @@ async function openInPlace(p){
  monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
  document.getElementById('save').disabled=false;
  document.getElementById('diff').disabled=false;
+ if(line){editor.revealLineInCenter(+line);editor.setPosition({lineNumber:+line,column:1});editor.focus()}
  if(new URLSearchParams(location.search).get('diff'))showDiff();
  if(isMd||isSvg){previewOn=true;document.getElementById('editor').style.display='none';document.getElementById('pv').textContent='← Markdown';renderPreview()}
 }
@@ -514,7 +521,7 @@ export function createUiApp(): Hono {
         // colisión en copy: nombre único tipo "file (copy).txt" en vez de fallar
         let d = destAllowed;
         if (await fileExists(d)) {
-          const m = d.match(/^(.*?)(\.[^./]+)?$/)!;
+          const m = d.match(/^(.*?)(\.[^./]+)?$/)!
           let i = 2;
           do { d = await resolveAllowed(`${m[1]} (copy${i > 2 ? ' ' + i : ''})${m[2] ?? ''}`, { write: true }); i++; } while (await fileExists(d));
         }
