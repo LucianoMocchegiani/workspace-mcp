@@ -1,4 +1,4 @@
-import { cp, mkdir, rename, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Hono } from 'hono';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
@@ -21,6 +21,14 @@ function html(body: string): string {
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:ui-monospace,monospace;color:var(--text);background:var(--bg);display:flex;height:100vh;overflow:hidden}
 *{scrollbar-width:thin;scrollbar-color:#49536a transparent}
+.md-body{font-family:system-ui,sans-serif;font-size:14px;line-height:1.6}
+.md-body h1,.md-body h2,.md-body h3{margin:14px 0 8px;color:var(--text-strong)}
+.md-body p{margin:8px 0}.md-body ul,.md-body ol{margin:8px 0 8px 22px}
+.md-body code{background:var(--bg-input);padding:2px 5px;border-radius:4px;font-family:ui-monospace,monospace}
+.md-body pre{background:var(--bg-input);padding:10px;border-radius:6px;overflow:auto;margin:8px 0}
+.md-body pre code{padding:0;background:none}
+.md-body a{color:var(--accent-hover)}.md-body blockquote{border-left:3px solid var(--border-input);padding-left:10px;color:var(--text-muted);margin:8px 0}
+.md-body img{max-width:100%}.md-body table{border-collapse:collapse}.md-body td,.md-body th{border:1px solid var(--border);padding:4px 8px}
 *::-webkit-scrollbar{width:8px;height:8px}
 *::-webkit-scrollbar-track{background:transparent}
 *::-webkit-scrollbar-thumb{background:#49536a;border:2px solid transparent;border-radius:999px;background-clip:padding-box}
@@ -130,11 +138,14 @@ const EDITOR_PAGE = html(`<div class="actbar">
 <main>
  <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
+    <button class="btn" id="pv" style="display:none" onclick="togglePreview()">Preview</button>
     <a href="/ui">← File browser</a> <span id="status"></span></div>
+ <div id="viewer" style="display:none;overflow:auto;height:60vh;border:1px solid var(--border);border-radius:var(--radius);padding:12px;background:var(--bg-panel)"></div>
  <div id="editor" style="height:60vh;border:1px solid var(--border);border-radius:var(--radius)"></div>
 <div class="panel" style="margin-top:12px"><form id="tf" style="display:flex;gap:8px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn-primary">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:8px 0 0;color:var(--text)"></pre></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
 <script>
 const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
@@ -178,19 +189,52 @@ async function ctxAct(act){document.getElementById('ctxmenu').style.display='non
  if(act==='cut'||act==='copy'){const r=await api('/ui/api/clipboard',{action:act,path:ctxPath});return alert(r.message||r.error)}
  if(act==='paste'){const r=await api('/ui/api/clipboard',{action:'paste',target:ctxPath});if(r.error)return alert(r.error);return tree()}}
 let editor,ready=false,pending='';
+let previewOn=false;
+const IMG_EXT=['png','jpg','jpeg','gif','webp','bmp','ico'];
 async function openInPlace(p){
  path=p;
+ previewOn=false;
  document.getElementById('path').textContent=p;
  history.replaceState(null,'','/ui/editor?path='+encodeURIComponent(p));
+ const ext=p.split('.').pop().toLowerCase();
+ const isImg=IMG_EXT.includes(ext);
+ const isMd=ext==='md',isSvg=ext==='svg';
+ // botón Preview solo para md/svg; imágenes van directo al visor
+ document.getElementById('pv').style.display=(isMd||isSvg)?'':'none';
+ const viewer=document.getElementById('viewer');
+ if(isImg){
+  viewer.style.display='';document.getElementById('editor').style.display='none';
+  viewer.innerHTML='<img src="/ui/api/raw?path='+encodeURIComponent(p)+'&t='+localStorage.getItem('tok')+'" style="max-width:100%;max-height:100%" alt="'+p+'">';
+  document.getElementById('save').disabled=true;document.getElementById('diff').disabled=true;
+  return}
+ viewer.style.display='none';document.getElementById('editor').style.display='';
  const d=await api('/ui/api/file?path='+encodeURIComponent(p));
  if(d.error){document.getElementById('status').textContent=d.error;return}
  editor.setValue(d.content);
- const ext=p.split('.').pop();
  const langs={ts:'typescript',js:'javascript',json:'json',md:'markdown',css:'css',html:'html',py:'python',sh:'shell',yml:'yaml',yaml:'yaml',sql:'sql'};
  monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
  document.getElementById('save').disabled=false;
  document.getElementById('diff').disabled=false;
  if(new URLSearchParams(location.search).get('diff'))showDiff();
+ if(isMd||isSvg){previewOn=true;document.getElementById('editor').style.display='none';document.getElementById('pv').textContent='← Markdown';renderPreview()}
+}
+async function renderPreview(){
+ const viewer=document.getElementById('viewer');
+ if(!path)return;
+ if(document.getElementById('editor').style.display!=='none'){ // md/svg: editor visible, tomar su contenido
+  viewer.innerHTML=marked.parse(editor.getValue());
+ }else{
+  viewer.innerHTML='<p>loading…</p>';
+  const r=await fetch('/ui/api/raw?path='+encodeURIComponent(path)+'&t='+localStorage.getItem('tok'));
+  viewer.innerHTML=marked.parse(await r.text());
+ }
+ viewer.style.display='';viewer.classList.add('md-body');
+}
+async function togglePreview(){
+ const viewer=document.getElementById('viewer'),ed=document.getElementById('editor');
+ if(previewOn){previewOn=false;viewer.style.display='none';ed.style.display='';document.getElementById('pv').textContent='Preview';return}
+ previewOn=true;ed.style.display='none';document.getElementById('pv').textContent='← Markdown';
+ renderPreview();
 }
 require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
 require(['vs/editor/editor.main'],async()=>{
@@ -302,6 +346,27 @@ export function createUiApp(): Hono {
       const text = await readText(resolved, MAX_READ_BYTES);
       if (text === null) return c.json({ error: 'Binario o muy grande' }, 400);
       return c.json({ content: text });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  // Contenido binario crudo para el visor (imágenes/svg): mime según extensión.
+  app.get('/ui/api/raw', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const path = c.req.query('path');
+    if (!path) return c.json({ error: 'path requerido' }, 400);
+    try {
+      const resolved = await resolveAllowed(path);
+      const buf = await readFile(resolved);
+      if (buf.length > MAX_READ_BYTES) return c.json({ error: 'Archivo muy grande' }, 400);
+      const ext = (path.split('.').pop() || '').toLowerCase();
+      const mime: Record<string, string> = {
+        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+        webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml',
+      };
+      return c.body(buf, 200, { 'Content-Type': mime[ext] ?? 'application/octet-stream' });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
       return c.json({ error: message }, 400);
