@@ -107,20 +107,20 @@ const EDITOR_PAGE = html(`<div class="actbar">
 <nav class="views">
  <div id="v-exp">
   <div class="vhead"><span>EXPLORER</span>
-   <button class="icobtn" title="New file" onclick="newFile()">📄＋</button>
-   <button class="icobtn" title="New folder" onclick="newDir()">📁＋</button>
-   <button class="icobtn" title="Collapse folders" onclick="collapse()">⊟</button>
-   <button class="icobtn" title="Refresh" onclick="tree()">⟳</button>
+   <button class="icobtn" title="Nuevo archivo" onclick="newFile()">📄＋</button>
+   <button class="icobtn" title="Nueva carpeta" onclick="newDir()">📁＋</button>
+   <button class="icobtn" title="Colapsar carpetas" onclick="collapse()">⊟</button>
+   <button class="icobtn" title="Refrescar" onclick="tree()">⟳</button>
   </div>
   <div id="tree">cargando…</div>
  </div>
  <div id="v-src" style="display:none">
   <div class="vhead"><span>SEARCH</span></div>
-  <input id="q" style="width:100%" placeholder="search (regex)" onkeydown="if(event.key==='Enter')doSearch()">
+  <input id="q" style="width:100%" placeholder="buscar (regex)" onkeydown="if(event.key==='Enter')doSearch()">
   <div id="sres"></div>
  </div>
  <div id="v-chg" style="display:none">
-  <div class="vhead"><span>SOURCE CONTROL</span><button class="icobtn" title="Refresh" onclick="changes()">⟳</button></div>
+  <div class="vhead"><span>SOURCE CONTROL</span><button class="icobtn" title="Refrescar" onclick="changes()">⟳</button></div>
   <div id="changes">…</div>
  </div>
 </nav>
@@ -128,11 +128,11 @@ const EDITOR_PAGE = html(`<div class="actbar">
  ${EDITOR_MENU.map(([label,act])=>`<div data-act="${act}" style="padding:6px 12px;cursor:pointer;font-size:12px" onmouseover="this.style.background='var(--accent)'" onmouseout="this.style.background=''" onclick="ctxAct('${act}')">${label}</div>`).join('')}
 </div>
 <main>
- <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Save (Ctrl+S)</button>
+ <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
     <a href="/ui">← File browser</a> <span id="status"></span></div>
  <div id="editor" style="height:60vh;border:1px solid var(--border);border-radius:var(--radius)"></div>
-<div class="panel" style="margin-top:12px"><form id="tf" style="display:flex;gap:8px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="command…" style="flex:1" autocomplete="off"><button class="btn-primary">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:8px 0 0;color:var(--text)"></pre></div>
+<div class="panel" style="margin-top:12px"><form id="tf" style="display:flex;gap:8px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn-primary">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:8px 0 0;color:var(--text)"></pre></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
 <script>
@@ -140,20 +140,20 @@ const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
 const H={'X-Workspace-MCP-Token':t};
 const path=new URLSearchParams(location.search).get('path')||'';
-document.getElementById('path').textContent=path||'(pick a file from the tree)';
+document.getElementById('path').textContent=path||'(elegí un archivo en el árbol)';
 function setView(v){for(const [id,ab] of [['exp','ab-exp'],['src','ab-src'],['chg','ab-chg']]){
  document.getElementById('v-'+id).style.display=id===v?'':'none';
  document.getElementById(ab).classList.toggle('on',id===v)}
  if(v==='chg')changes()}
 function collapse(){document.querySelectorAll('#tree li.dir>:scope>ul').forEach(u=>u.style.display='none')}
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
- if(r.status===401){alert('Invalid token');localStorage.removeItem('tok');location.reload();throw 0}
+ if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
 async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
 async function changes(){const r=await fetch('/ui/api/changes',{headers:H});const d=await r.json();
  const el=document.getElementById('changes');
- el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(no uncommitted changes)'}
-async function doSearch(){const el=document.getElementById('sres');el.textContent='searching…';
+ el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(sin cambios sin commitear)'}
+async function doSearch(){const el=document.getElementById('sres');el.textContent='buscando…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});el.textContent=d.results||d.error}
 async function toggleDir(el,p){
  const nested=el.querySelector(':scope>ul');
@@ -204,17 +204,17 @@ async function showDiff(){
  const d=await api('/ui/api/diff',{repo,file});
  if(d.error)return document.getElementById('status').textContent=d.error;
  if(!fileModel)fileModel=editor.getModel();
- const m=monaco.editor.createModel(d.diff||'(no uncommitted changes)','diff');
- editor.setModel(m);diffOn=true;document.getElementById('diff').textContent='← Back to file';
+ const m=monaco.editor.createModel(d.diff||'(sin cambios sin commitear)','diff');
+ editor.setModel(m);diffOn=true;document.getElementById('diff').textContent='← Volver al archivo';
 }
 async function save(){
  const r=await api('/ui/api/save',{path,content:editor.getValue()});
- document.getElementById('status').textContent=r.ok?'saved ✓':r.error;
+ document.getElementById('status').textContent=r.ok?'guardado ✓':r.error;
  setTimeout(()=>document.getElementById('status').textContent='',2000);
 }
-async function newFile(){const p=prompt('New file path (workspace-relative):');if(!p)return;
+async function newFile(){const p=prompt('Ruta del nuevo archivo (relativa al workspace):');if(!p)return;
  const r=await api('/ui/api/new-file',{path:p});if(r.error)return alert(r.error);tree();location.href='/ui/editor?path='+encodeURIComponent(p)}
-async function newDir(){const p=prompt('New folder path:');if(!p)return;
+async function newDir(){const p=prompt('Ruta de la nueva carpeta:');if(!p)return;
  const r=await api('/ui/api/new-dir',{path:p});if(r.error)return alert(r.error);tree()}
 document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefault();
  const r=await api('/ui/api/terminal',{command:document.getElementById('tcmd').value,cwd:document.getElementById('tcwd').value||undefined});
@@ -430,7 +430,9 @@ export function createUiApp(): Hono {
       }
       const item = clip.get('item');
       if (!item) throw new Error('clipboard vacío');
-      const destDir = await resolveAllowed(target ?? '', { write: true });
+      // pegar sobre un archivo = pegar en su carpeta contenedora (como VS Code)
+      let destDir = await resolveAllowed(target ?? '', { write: true });
+      if (!(await stat(destDir)).isDirectory()) destDir = dirname(destDir);
       const dest = `${destDir}/${item.path.split('/').pop()}`;
       const destAllowed = await resolveAllowed(dest, { write: true });
       if (item.cut) {
@@ -440,7 +442,7 @@ export function createUiApp(): Hono {
         // colisión en copy: nombre único tipo "file (copy).txt" en vez de fallar
         let d = destAllowed;
         if (await fileExists(d)) {
-          const m = d.match(/^(.*?)(\.[^./]+)?$/)!;
+          const m = d.match(/^(.*?)(\.[^./]+)?$/)!!;
           let i = 2;
           do { d = await resolveAllowed(`${m[1]} (copy${i > 2 ? ' ' + i : ''})${m[2] ?? ''}`, { write: true }); i++; } while (await fileExists(d));
         }
@@ -484,17 +486,17 @@ export function createUiApp(): Hono {
     try {
       const frame = await browserFrame();
       return c.json({ frame });
-    } catch {
-      // Sin página abierta todavía: el cliente muestra el último frame o nada.
-      return c.json({ frame: null });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
     }
   });
 
   app.post('/ui/api/browser/input', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    const action = await c.req.json<{ type: string; x?: number; y?: number; text?: string; key?: string }>();
+    const input = await c.req.json<Parameters<typeof browserInput>[0]>();
     try {
-      await browserInput(action);
+      await browserInput(input);
       return c.json({ ok: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
@@ -504,8 +506,13 @@ export function createUiApp(): Hono {
 
   app.post('/ui/api/browser/close', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    await browserClose();
-    return c.json({ ok: true });
+    try {
+      await browserClose();
+      return c.json({ ok: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
   });
 
   return app;
