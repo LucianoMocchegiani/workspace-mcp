@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
 import { config } from './config.js';
 import { displayPath, resolveAllowed } from './paths.js';
-import { listDirEntries, readTextFile, runTerminal, searchText, writeTextFile } from './tools.js';
+import { listDirEntries, MAX_READ_BYTES, readText, runTerminal, searchText, writeTextFile } from './tools.js';
 import { browserClose, browserFrame, browserInput, browserNavigate, gitDiff } from './ui-browser.js';
 
 const auth = (c: { req: { header(name: string): string | undefined } }) =>
@@ -233,8 +233,11 @@ export function createUiApp(): Hono {
     const path = c.req.query('path');
     if (!path) return c.json({ error: 'path requerido' }, 400);
     try {
-      const content = await readTextFile(path, 1, 2000);
-      return c.json({ content });
+      // Contenido crudo (readTextFile devuelve formato para el modelo: header + números de línea).
+      const resolved = await resolveAllowed(path);
+      const text = await readText(resolved, MAX_READ_BYTES);
+      if (text === null) return c.json({ error: 'Binario o muy grande' }, 400);
+      return c.json({ content: text });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
       return c.json({ error: message }, 400);

@@ -7,7 +7,8 @@ import { displayPath, isSecretFile, PathError, resolveAllowed, SKIP_DIRS } from 
 import { walkFiles } from './walk.js';
 import { escapeTerminalOutput } from './terminal-output.js';
 
-const MAX_READ_BYTES = 2 * 1024 * 1024;
+// Exportado para la UI del editor (contenido crudo, sin formato de tool).
+export const MAX_READ_BYTES = 2 * 1024 * 1024;
 const DEFAULT_READ_LINES = 400;
 const MAX_READ_LINES = 2000;
 const MAX_LIST_ENTRIES = 500;
@@ -22,7 +23,8 @@ function isBinary(buffer: Buffer): boolean {
   return buffer.subarray(0, 8000).includes(0);
 }
 
-async function readText(path: string, maxBytes: number): Promise<string | null> {
+// Exportada para la UI del editor, que necesita el contenido crudo (sin header ni números de línea).
+export async function readText(path: string, maxBytes: number): Promise<string | null> {
   const info = await stat(path);
   if (!info.isFile()) {
     throw new PathError(`No es un archivo: ${displayPath(path)}`);
