@@ -98,7 +98,7 @@ document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset
 tree();
 </script>`);
 
-const EDITOR_MENU: [string, string][] = [['Abrir','open'],['Renombrar…','rename'],['Eliminar','delete'],['Cut','cut'],['Copy','copy'],['Copy Path','copypath'],['Paste','paste']];
+const EDITOR_MENU: [string, string][] = [['Open','open'],['Rename…','rename'],['Delete','delete'],['Cut','cut'],['Copy','copy'],['Copy Path','copypath'],['Paste','paste']];
 const EDITOR_PAGE = html(`<div class="actbar">
  <button id="ab-exp" class="on" title="Explorer (Ctrl+Shift+E)" onclick="setView('exp')">🗂️</button>
  <button id="ab-src" title="Search (Ctrl+Shift+F)" onclick="setView('src')">🔍</button>
@@ -107,20 +107,20 @@ const EDITOR_PAGE = html(`<div class="actbar">
 <nav class="views">
  <div id="v-exp">
   <div class="vhead"><span>EXPLORER</span>
-   <button class="icobtn" title="Nuevo archivo" onclick="newFile()">📄＋</button>
-   <button class="icobtn" title="Nueva carpeta" onclick="newDir()">📁＋</button>
-   <button class="icobtn" title="Colapsar carpetas" onclick="collapse()">⊟</button>
-   <button class="icobtn" title="Refrescar" onclick="tree()">⟳</button>
+   <button class="icobtn" title="New file" onclick="newFile()">📄＋</button>
+   <button class="icobtn" title="New folder" onclick="newDir()">📁＋</button>
+   <button class="icobtn" title="Collapse folders" onclick="collapse()">⊟</button>
+   <button class="icobtn" title="Refresh" onclick="tree()">⟳</button>
   </div>
   <div id="tree">cargando…</div>
  </div>
  <div id="v-src" style="display:none">
   <div class="vhead"><span>SEARCH</span></div>
-  <input id="q" style="width:100%" placeholder="buscar (regex)" onkeydown="if(event.key==='Enter')doSearch()">
+  <input id="q" style="width:100%" placeholder="search (regex)" onkeydown="if(event.key==='Enter')doSearch()">
   <div id="sres"></div>
  </div>
  <div id="v-chg" style="display:none">
-  <div class="vhead"><span>SOURCE CONTROL</span><button class="icobtn" title="Refrescar" onclick="changes()">⟳</button></div>
+  <div class="vhead"><span>SOURCE CONTROL</span><button class="icobtn" title="Refresh" onclick="changes()">⟳</button></div>
   <div id="changes">…</div>
  </div>
 </nav>
@@ -128,11 +128,11 @@ const EDITOR_PAGE = html(`<div class="actbar">
  ${EDITOR_MENU.map(([label,act])=>`<div data-act="${act}" style="padding:6px 12px;cursor:pointer;font-size:12px" onmouseover="this.style.background='var(--accent)'" onmouseout="this.style.background=''" onclick="ctxAct('${act}')">${label}</div>`).join('')}
 </div>
 <main>
- <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
+ <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Save (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
     <a href="/ui">← File browser</a> <span id="status"></span></div>
  <div id="editor" style="height:60vh;border:1px solid var(--border);border-radius:var(--radius)"></div>
-<div class="panel" style="margin-top:12px"><form id="tf" style="display:flex;gap:8px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn-primary">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:8px 0 0;color:var(--text)"></pre></div>
+<div class="panel" style="margin-top:12px"><form id="tf" style="display:flex;gap:8px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="command…" style="flex:1" autocomplete="off"><button class="btn-primary">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:8px 0 0;color:var(--text)"></pre></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
 <script>
@@ -140,20 +140,20 @@ const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
 const H={'X-Workspace-MCP-Token':t};
 const path=new URLSearchParams(location.search).get('path')||'';
-document.getElementById('path').textContent=path||'(elegí un archivo en el árbol)';
+document.getElementById('path').textContent=path||'(pick a file from the tree)';
 function setView(v){for(const [id,ab] of [['exp','ab-exp'],['src','ab-src'],['chg','ab-chg']]){
  document.getElementById('v-'+id).style.display=id===v?'':'none';
  document.getElementById(ab).classList.toggle('on',id===v)}
  if(v==='chg')changes()}
 function collapse(){document.querySelectorAll('#tree li.dir>:scope>ul').forEach(u=>u.style.display='none')}
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
- if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
+ if(r.status===401){alert('Invalid token');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
 async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
 async function changes(){const r=await fetch('/ui/api/changes',{headers:H});const d=await r.json();
  const el=document.getElementById('changes');
- el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(sin cambios sin commitear)'}
-async function doSearch(){const el=document.getElementById('sres');el.textContent='buscando…';
+ el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(no uncommitted changes)'}
+async function doSearch(){const el=document.getElementById('sres');el.textContent='searching…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});el.textContent=d.results||d.error}
 async function toggleDir(el,p){
  const nested=el.querySelector(':scope>ul');
@@ -167,12 +167,14 @@ let ctxPath='';
 document.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-path]');const m=document.getElementById('ctxmenu');
  if(!el||!m){m.style.display='none';return}
  e.preventDefault();ctxPath=el.dataset.path;m.style.display='';m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'});
+document.addEventListener('click',e=>{const m=document.getElementById('ctxmenu');if(m&&!m.contains(e.target))m.style.display='none'});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('ctxmenu').style.display='none'});
 async function ctxAct(act){document.getElementById('ctxmenu').style.display='none';if(!ctxPath)return;
  const name=ctxPath.split('/').pop();
  if(act==='open')return location.href='/ui/editor?path='+encodeURIComponent(ctxPath);
  if(act==='copypath')return navigator.clipboard.writeText(ctxPath);
- if(act==='rename'){const n=prompt('Nuevo nombre:',name);if(!n||n===name)return;const r=await api('/ui/api/rename',{path:ctxPath,name:n});if(r.error)return alert(r.error);return tree()}
- if(act==='delete'){if(!confirm('¿Eliminar '+ctxPath+'?'))return;const r=await api('/ui/api/delete',{path:ctxPath});if(r.error)return alert(r.error);if(ctxPath===path)location.href='/ui/editor';return tree()}
+ if(act==='rename'){const n=prompt('New name:',name);if(!n||n===name)return;const r=await api('/ui/api/rename',{path:ctxPath,name:n});if(r.error)return alert(r.error);return tree()}
+ if(act==='delete'){if(!confirm('Delete '+ctxPath+'?'))return;const r=await api('/ui/api/delete',{path:ctxPath});if(r.error)return alert(r.error);if(ctxPath===path)location.href='/ui/editor';return tree()}
  if(act==='cut'||act==='copy'){const r=await api('/ui/api/clipboard',{action:act,path:ctxPath});return alert(r.message||r.error)}
  if(act==='paste'){const r=await api('/ui/api/clipboard',{action:'paste',target:ctxPath});if(r.error)return alert(r.error);return tree()}}
 let editor;
@@ -202,17 +204,17 @@ async function showDiff(){
  const d=await api('/ui/api/diff',{repo,file});
  if(d.error)return document.getElementById('status').textContent=d.error;
  if(!fileModel)fileModel=editor.getModel();
- const m=monaco.editor.createModel(d.diff||'(sin cambios sin commitear)','diff');
- editor.setModel(m);diffOn=true;document.getElementById('diff').textContent='← Volver al archivo';
+ const m=monaco.editor.createModel(d.diff||'(no uncommitted changes)','diff');
+ editor.setModel(m);diffOn=true;document.getElementById('diff').textContent='← Back to file';
 }
 async function save(){
  const r=await api('/ui/api/save',{path,content:editor.getValue()});
- document.getElementById('status').textContent=r.ok?'guardado ✓':r.error;
+ document.getElementById('status').textContent=r.ok?'saved ✓':r.error;
  setTimeout(()=>document.getElementById('status').textContent='',2000);
 }
-async function newFile(){const p=prompt('Ruta del nuevo archivo (relativa al workspace):');if(!p)return;
+async function newFile(){const p=prompt('New file path (workspace-relative):');if(!p)return;
  const r=await api('/ui/api/new-file',{path:p});if(r.error)return alert(r.error);tree();location.href='/ui/editor?path='+encodeURIComponent(p)}
-async function newDir(){const p=prompt('Ruta de la nueva carpeta:');if(!p)return;
+async function newDir(){const p=prompt('New folder path:');if(!p)return;
  const r=await api('/ui/api/new-dir',{path:p});if(r.error)return alert(r.error);tree()}
 document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefault();
  const r=await api('/ui/api/terminal',{command:document.getElementById('tcmd').value,cwd:document.getElementById('tcwd').value||undefined});
