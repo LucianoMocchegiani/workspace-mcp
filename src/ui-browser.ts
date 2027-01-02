@@ -81,7 +81,7 @@ export async function browserClose(): Promise<string> {
 }
 
 /** git status+diff de un repo; la ruta se valida con realpath dentro de los roots. */
-export async function gitDiff(repoPath: string, roots: string[]): Promise<string> {
+export async function gitDiff(repoPath: string, roots: string[], file?: string): Promise<string> {
   const { realpathSync } = await import('node:fs');
   const { isAbsolute, relative, resolve } = await import('node:path');
   const real = realpathSync(resolve(repoPath));
@@ -100,6 +100,6 @@ export async function gitDiff(repoPath: string, roots: string[]): Promise<string
       child.on('close', () => resolvePromise(out));
     });
   const status = await run(['status', '--short', '--branch']);
-  const diff = await run(['diff', 'HEAD']);
+  const diff = await run(file ? ['diff', 'HEAD', '--', file] : ['diff', 'HEAD']);
   return `${status}\n\n${diff || '(sin cambios sin commitear)'}`.slice(0, 200_000);
 }
