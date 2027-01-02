@@ -103,7 +103,7 @@ async function toggleDir(el,p){
  el.insertAdjacentHTML('beforeend',await r.text())}
 async function doSearch(){const c=document.getElementById('content');c.textContent='buscando…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});c.textContent=d.results||d.error}
-document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-path]');const p=el?.dataset?.path;if(!p)return;
  if(el.classList.contains('dir'))return toggleDir(el,p);
  openPath(p)});
 tree();
@@ -177,7 +177,7 @@ async function toggleDir(el,p){
  if(nested){nested.style.display=nested.style.display==='none'?'':'none';return}
  const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});
  el.insertAdjacentHTML('beforeend',await r.text())}
-document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-path]');const p=el?.dataset?.path;if(!p)return;
  if(el.classList.contains('dir'))return toggleDir(el,p);
  if(ready)return openInPlace(p,el.dataset?.line);pending=p});
 let ctxPath='';
@@ -228,12 +228,13 @@ async function openInPlace(p,line){
 async function renderPreview(){
  const viewer=document.getElementById('viewer');
  if(!path)return;
+ const md=t=>{try{return window.marked?marked.parse(t):'<pre>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>'}catch(e){return '<pre>'+t+'</pre>'}};
  if(document.getElementById('editor').style.display!=='none'){ // md/svg: editor visible, tomar su contenido
-  viewer.innerHTML=marked.parse(editor.getValue());
+  viewer.innerHTML=md(editor.getValue());
  }else{
   viewer.innerHTML='<p>loading…</p>';
   const r=await fetch('/ui/api/raw?path='+encodeURIComponent(path)+'&t='+localStorage.getItem('tok'));
-  viewer.innerHTML=marked.parse(await r.text());
+  viewer.innerHTML=md(await r.text());
  }
  viewer.style.display='';viewer.classList.add('md-body');
 }
@@ -524,7 +525,7 @@ export function createUiApp(): Hono {
         // colisión en copy: nombre único tipo "file (copy).txt" en vez de fallar
         let d = destAllowed;
         if (await fileExists(d)) {
-          const m = d.match(/^(.*?)(\.[^./]+)?$/)!;
+          const m = d.match(/^(.*?)(\.[^./]+)?$/)!,;
           let i = 2;
           do { d = await resolveAllowed(`${m[1]} (copy${i > 2 ? ' ' + i : ''})${m[2] ?? ''}`, { write: true }); i++; } while (await fileExists(d));
         }
