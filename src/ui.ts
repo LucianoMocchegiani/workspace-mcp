@@ -26,7 +26,6 @@ input{padding:6px;width:70%}
 const TREE_PAGE = html(`<nav><div id="tree">cargando…</div></nav>
 <main>
  <p><input id="q" placeholder="buscar texto en el workspace (regex)"><button class="btn" onclick="doSearch()">Buscar</button>
-    <button class="btn" onclick="doDiff()">Git diff</button>
     <a href="/ui/editor" style="margin-left:12px">Editor →</a>
     <a href="/ui/browser" style="margin-left:12px">Navegador remoto →</a></p>
  <pre id="content"></pre>
@@ -42,9 +41,6 @@ async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=aw
 async function openPath(path,isDir){if(isDir)return;location.href='/ui/editor?path='+encodeURIComponent(path)}
 async function doSearch(){const c=document.getElementById('content');c.textContent='buscando…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});c.textContent=d.results||d.error}
-async function doDiff(){const c=document.getElementById('content');c.textContent='…';
- const repo=prompt('Ruta del repo (ej. /workspace/proyecto):');if(!repo)return;
- const d=await api('/ui/api/diff',{repo});c.textContent=d.diff||d.error}
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
  if(el.className==='dir'){const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});el.outerHTML=await r.text();return}
  openPath(p)});
@@ -54,6 +50,7 @@ tree();
 const EDITOR_PAGE = html(`<nav><div style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div><div id="tree">cargando…</div></nav>
 <main>
  <p><span id="path">—</span> <button class="btn" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
+    <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
     <a href="/ui">← File browser</a> <span id="status"></span></p>
  <div id="editor" style="height:60vh;border-bottom:1px solid #444"></div>
 <div style="padding:4px 12px"><form id="tf" style="display:flex;gap:6px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:4px 0"></pre></div>
@@ -84,9 +81,21 @@ require(['vs/editor/editor.main'],async()=>{
   const langs={ts:'typescript',js:'javascript',json:'json',md:'markdown',css:'css',html:'html',py:'python',sh:'shell',yml:'yaml',yaml:'yaml',sql:'sql'};
   monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
   document.getElementById('save').disabled=false;
+  document.getElementById('diff').disabled=false;
  }
  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,save);
 });
+let diffOn=false,fileModel;
+async function showDiff(){
+ if(diffOn){editor.setModel(fileModel);diffOn=false;document.getElementById('diff').textContent='Diff';return}
+ if(!path)return;
+ const repo=path.includes('/')?path.slice(0,path.lastIndexOf('/')):'.';
+ const d=await api('/ui/api/diff',{repo});
+ if(d.error)return document.getElementById('status').textContent=d.error;
+ if(!fileModel)fileModel=editor.getModel();
+ const m=monaco.editor.createModel(d.diff||'(sin cambios sin commitear)','diff');
+ editor.setModel(m);diffOn=true;document.getElementById('diff').textContent='← Volver al archivo';
+}
 async function save(){
  const r=await api('/ui/api/save',{path,content:editor.getValue()});
  document.getElementById('status').textContent=r.ok?'guardado ✓':r.error;
