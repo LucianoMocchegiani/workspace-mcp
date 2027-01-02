@@ -170,8 +170,8 @@ async function changes(){const r=await fetch('/ui/api/changes',{headers:H});cons
 async function doSearch(){const el=document.getElementById('sres');el.textContent='searching…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});
  const txt=d.results||d.error||'';
- el.innerHTML=txt.split('\n').map(l=>{const m=l.match(/^(.+):(\d+): /);
-  return m?'<div class="sr-item" data-path="'+m[1].replace(/"/g,'&quot;')+'" data-line="'+m[2]+'"><b>'+m[1]+':'+m[2]+'</b> '+l.slice(m[0].length)+'</div>':l}).join('\n')}
+ el.innerHTML=txt.split('\\n').map(l=>{const m=l.match(/^(.+):(\\d+): /);
+  return m?'<div class="sr-item" data-path="'+m[1].replace(/"/g,'&quot;')+'" data-line="'+m[2]+'"><b>'+m[1]+':'+m[2]+'</b> '+l.slice(m[0].length)+'</div>':l}).join('\\n')}
 async function toggleDir(el,p){
  const nested=el.querySelector(':scope>ul');
  if(nested){nested.style.display=nested.style.display==='none'?'':'none';return}
