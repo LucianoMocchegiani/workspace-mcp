@@ -94,7 +94,7 @@ const H={'X-Workspace-MCP-Token':t};
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
-async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
+async function tree(){try{const r=await fetch('/ui/api/tree',{headers:H});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.text();document.getElementById('tree').innerHTML=d}catch(e){document.getElementById('tree').innerHTML='<span style="color:#f66">Error cargando árbol: '+e.message+' — revisá la consola (F12)</span>'}}
 async function openPath(path,isDir){if(isDir)return;location.href='/ui/editor?path='+encodeURIComponent(path)}
 async function toggleDir(el,p){
  const nested=el.querySelector(':scope>ul');
@@ -163,7 +163,7 @@ function collapse(){document.querySelectorAll('#tree li.dir>:scope>ul').forEach(
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
-async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
+async function tree(){try{const r=await fetch('/ui/api/tree',{headers:H});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.text();document.getElementById('tree').innerHTML=d}catch(e){document.getElementById('tree').innerHTML='<span style="color:#f66">Error cargando árbol: '+e.message+' — revisá la consola (F12)</span>'}}
 async function changes(){const r=await fetch('/ui/api/changes',{headers:H});const d=await r.json();
  const el=document.getElementById('changes');
  el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(sin cambios sin commitear)'}
@@ -243,13 +243,16 @@ async function togglePreview(){
  previewOn=true;ed.style.display='none';document.getElementById('pv').textContent='← Markdown';
  renderPreview();
 }
-require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
-require(['vs/editor/editor.main'],async()=>{
- editor=monaco.editor.create(document.getElementById('editor'),{theme:'vs-dark',automaticLayout:true});
- ready=true;
- if(pending){openInPlace(pending);pending=''}else if(path)openInPlace(path);
- editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,save);
-});
+// Monaco se carga aparte: si el CDN falla, el árbol y el resto de la UI siguen funcionando.
+function bootMonaco(){require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
+ require(['vs/editor/editor.main'],async()=>{
+  editor=monaco.editor.create(document.getElementById('editor'),{theme:'vs-dark',automaticLayout:true});
+  ready=true;
+  if(pending){openInPlace(pending);pending=''}else if(path)openInPlace(path);
+  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,save);
+ })}
+if(window.require)bootMonaco();
+else document.getElementById('tree').innerHTML='<span style="color:#f66">Error: no se pudo cargar Monaco desde el CDN (jsdelivr) — revisá la red/proxy y recargá</span>';
 let diffOn=false,fileModel;
 async function showDiff(){
  if(diffOn){editor.setModel(fileModel);diffOn=false;document.getElementById('diff').textContent='Diff';return}
@@ -521,7 +524,7 @@ export function createUiApp(): Hono {
         // colisión en copy: nombre único tipo "file (copy).txt" en vez de fallar
         let d = destAllowed;
         if (await fileExists(d)) {
-          const m = d.match(/^(.*?)(\.[^./]+)?$/)!
+          const m = d.match(/^(.*?)(\.[^./]+)?$/)!!;
           let i = 2;
           do { d = await resolveAllowed(`${m[1]} (copy${i > 2 ? ' ' + i : ''})${m[2] ?? ''}`, { write: true }); i++; } while (await fileExists(d));
         }
