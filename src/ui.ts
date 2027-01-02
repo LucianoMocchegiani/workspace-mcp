@@ -11,23 +11,48 @@ const auth = (c: { req: { header(name: string): string | undefined } }) =>
   isAuthorizedMcpRequest(c.req.header('X-Workspace-MCP-Token'), config.token);
 
 function html(body: string): string {
+  // Tema y clases compartidas tomadas de agent-runtime (apps/ui/src/styles.css y components/ui).
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>workspace-mcp UI</title><style>
-body{font-family:ui-monospace,monospace;margin:0;display:flex;height:100vh}
-nav{width:340px;overflow:auto;border-right:1px solid #ccc;padding:8px}
-main{flex:1;overflow:auto;padding:12px}
+:root{color-scheme:dark;--bg:#0b0d14;--bg-input:#12151f;--bg-panel:#131a30;--bg-error:#331;
+--text:#dfe3ee;--text-muted:#98a0b5;--text-strong:#f4f6fb;--border:#232838;--border-input:#333a4e;
+--accent:#6c6cf5;--accent-hover:#8585ff;--error-text:#ff9999;--success:#43a047;
+--radius:8px;--radius-sm:6px;--radius-lg:12px}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:ui-monospace,monospace;color:var(--text);background:var(--bg);display:flex;height:100vh;overflow:hidden}
+*{scrollbar-width:thin;scrollbar-color:#49536a transparent}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:#49536a;border:2px solid transparent;border-radius:999px;background-clip:padding-box}
+nav{width:340px;overflow:auto;border-right:1px solid var(--border);padding:10px;background:var(--bg)}
+main{flex:1;overflow:auto;padding:14px}
 ul{list-style:none;padding-left:16px;margin:0}
-.dir{color:#06c;cursor:pointer}.file{cursor:pointer;color:#333}
-#content{white-space:pre-wrap;font-size:13px}
-.btn{padding:4px 10px;cursor:pointer}
-input{padding:6px;width:70%}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent-hover);text-decoration:underline}
+.dir{color:var(--accent);cursor:pointer;padding:1px 0}
+.dir:hover{color:var(--accent-hover)}
+.file{cursor:pointer;color:var(--text-muted);padding:1px 0}
+.file:hover{color:var(--text-strong)}
+#content{white-space:pre-wrap;font-size:13px;color:var(--text)}
+#status{color:var(--text-muted)}
+.panel{background:var(--bg-panel);border:1px solid var(--border);border-radius:var(--radius-lg);padding:12px}
+.btn,.btn-secondary{min-height:34px;padding:6px 12px;color:var(--text);background:#20263b;border:1px solid var(--border-input);border-radius:var(--radius-sm);cursor:pointer;white-space:nowrap;font-family:inherit}
+.btn:hover,.btn-secondary:hover{border-color:var(--accent)}
+.btn:disabled,.btn-secondary:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{min-height:34px;padding:6px 12px;color:#07131a;background:var(--accent);border:1px solid var(--accent);border-radius:var(--radius-sm);cursor:pointer;font-weight:650;font-family:inherit}
+.btn-primary:hover{background:var(--accent-hover)}
+.btn-primary:disabled{opacity:.45;cursor:not-allowed}
+input{padding:7px 10px;color:var(--text);background:var(--bg-input);border:1px solid var(--border-input);border-radius:var(--radius-sm);font-family:inherit;font-size:13px}
+input:focus{outline:none;border-color:var(--accent)}
+input::placeholder{color:var(--text-muted)}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 </style></head><body>${body}</body></html>`;
 }
 
 const TREE_PAGE = html(`<nav><div id="tree">cargando…</div></nav>
 <main>
- <p><input id="q" placeholder="buscar texto en el workspace (regex)"><button class="btn" onclick="doSearch()">Buscar</button>
-    <a href="/ui/editor" style="margin-left:12px">Editor →</a>
-    <a href="/ui/browser" style="margin-left:12px">Navegador remoto →</a></p>
+ <div class="toolbar"><input id="q" style="flex:1" placeholder="buscar texto en el workspace (regex)"><button class="btn" onclick="doSearch()">Buscar</button>
+    <a href="/ui/editor">Editor →</a>
+    <a href="/ui/browser">Navegador remoto →</a></div>
  <pre id="content"></pre>
 </main>
 <script>
@@ -47,13 +72,13 @@ document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset
 tree();
 </script>`);
 
-const EDITOR_PAGE = html(`<nav><div style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div><div id="tree">cargando…</div></nav>
+const EDITOR_PAGE = html(`<nav><div class="toolbar" style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div><div id="tree">cargando…</div></nav>
 <main>
- <p><span id="path">—</span> <button class="btn" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
+ <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
-    <a href="/ui">← File browser</a> <span id="status"></span></p>
- <div id="editor" style="height:60vh;border-bottom:1px solid #444"></div>
-<div style="padding:4px 12px"><form id="tf" style="display:flex;gap:6px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:4px 0"></pre></div>
+    <a href="/ui">← File browser</a> <span id="status"></span></div>
+ <div id="editor" style="height:60vh;border:1px solid var(--border);border-radius:var(--radius)"></div>
+<div class="panel" style="margin-top:12px"><form id="tf" style="display:flex;gap:8px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn-primary">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:8px 0 0;color:var(--text)"></pre></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
 <script>
@@ -112,11 +137,11 @@ document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefau
 tree();
 </script>`);
 
-const BROWSER_PAGE = html(`<p><input id="url" placeholder="https://www.linkedin.com/login"><button class="btn" onclick="go()">Ir</button>
+const BROWSER_PAGE = html(`<div class="toolbar"><input id="url" style="flex:1" placeholder="https://www.linkedin.com/login"><button class="btn-primary" onclick="go()">Ir</button>
 <button class="btn" onclick="reload()">Recargar</button>
 <button class="btn" onclick="typeIn()">Tipear texto</button> <button class="btn" onclick="keyIn()">Enviar tecla</button>
-<a href="/ui">← File browser</a> <span id="status"></span></p>
-<canvas id="c" width="1280" height="720" style="border:1px solid #444;cursor:crosshair;display:block"></canvas>
+<a href="/ui">← File browser</a> <span id="status"></span></div>
+<canvas id="c" width="1280" height="720" style="border:1px solid var(--border);border-radius:var(--radius);cursor:crosshair;display:block;background:#fff"></canvas>
 <script>
 const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
