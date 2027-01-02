@@ -290,7 +290,7 @@ function countOccurrences(text: string, search: string): number {
   let index = text.indexOf(search);
   while (index !== -1) {
     count += 1;
-    index = text.indexOf(search);
+    index = text.indexOf(search, index + search.length);
   }
   return count;
 }
