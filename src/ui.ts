@@ -3,8 +3,9 @@ import { dirname } from 'node:path';
 import { Hono } from 'hono';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
 import { config } from './config.js';
+import { MAX_READ_BYTES } from './tools.js';
 import { displayPath, resolveAllowed } from './paths.js';
-import { listDirEntries, MAX_READ_BYTES, readText, runTerminal, searchText, writeTextFile } from './tools.js';
+import { listDirEntries, readText, runTerminal, searchText, writeTextFile } from './tools.js';
 import { browserClose, browserFrame, browserInput, browserNavigate, gitDiff } from './ui-browser.js';
 
 const auth = (c: { req: { header(name: string): string | undefined } }) =>
@@ -53,6 +54,18 @@ input::placeholder{color:var(--text-muted)}
 #tree ul{padding-left:16px}
 /* Al expandir una carpeta se conserva su <li> título y se anida el <ul> de hijos dentro. */
 li.dir>ul{margin:2px 0 2px 8px;border-left:1px solid var(--border)}
+/* Layout estilo VS Code: barra de actividad + sidebar con vistas intercambiables */
+.actbar{width:46px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px;flex-shrink:0}
+.actbar button{background:none;border:none;color:var(--text-muted);font-size:20px;cursor:pointer;padding:7px 9px;border-radius:6px;line-height:1}
+.actbar button:hover{color:var(--text-strong)}
+.actbar button.on{color:var(--accent);background:#1b2138}
+nav.views{width:300px;overflow:auto;border-right:1px solid var(--border);padding:10px;flex-shrink:0}
+.vhead{display:flex;align-items:center;gap:4px;color:var(--text-strong);font-size:11px;letter-spacing:1px;margin-bottom:8px}
+.vhead span{flex:1}
+.icobtn{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:15px;padding:3px 5px;border-radius:4px;line-height:1}
+.icobtn:hover{color:var(--text-strong);background:#20263b}
+#sres{white-space:pre-wrap;font-size:12px;color:var(--text);margin-top:8px;max-height:70vh;overflow:auto}
+main{flex:1;min-width:0;overflow:auto;padding:14px}
 </style></head><body>${body}</body></html>`;
 }
 
@@ -85,9 +98,31 @@ document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset
 tree();
 </script>`);
 
-const EDITOR_PAGE = html(`<nav><div class="toolbar" style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div>
-<div id="changes">…</div>
-<div id="tree">cargando…</div></nav>
+const EDITOR_PAGE = html(`<div class="actbar">
+ <button id="ab-exp" class="on" title="Explorer (Ctrl+Shift+E)" onclick="setView('exp')">🗂️</button>
+ <button id="ab-src" title="Search (Ctrl+Shift+F)" onclick="setView('src')">🔍</button>
+ <button id="ab-chg" title="Source Control (Ctrl+Shift+G)" onclick="setView('chg')">⎇</button>
+</div>
+<nav class="views">
+ <div id="v-exp">
+  <div class="vhead"><span>EXPLORER</span>
+   <button class="icobtn" title="Nuevo archivo" onclick="newFile()">📄＋</button>
+   <button class="icobtn" title="Nueva carpeta" onclick="newDir()">📁＋</button>
+   <button class="icobtn" title="Colapsar carpetas" onclick="collapse()">⊟</button>
+   <button class="icobtn" title="Refrescar" onclick="tree()">⟳</button>
+  </div>
+  <div id="tree">cargando…</div>
+ </div>
+ <div id="v-src" style="display:none">
+  <div class="vhead"><span>SEARCH</span></div>
+  <input id="q" style="width:100%" placeholder="buscar (regex)" onkeydown="if(event.key==='Enter')doSearch()">
+  <div id="sres"></div>
+ </div>
+ <div id="v-chg" style="display:none">
+  <div class="vhead"><span>SOURCE CONTROL</span><button class="icobtn" title="Refrescar" onclick="changes()">⟳</button></div>
+  <div id="changes">…</div>
+ </div>
+</nav>
 <main>
  <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
@@ -102,14 +137,20 @@ localStorage.setItem('tok',t);
 const H={'X-Workspace-MCP-Token':t};
 const path=new URLSearchParams(location.search).get('path')||'';
 document.getElementById('path').textContent=path||'(elegí un archivo en el árbol)';
+function setView(v){for(const [id,ab] of [['exp','ab-exp'],['src','ab-src'],['chg','ab-chg']]){
+ document.getElementById('v-'+id).style.display=id===v?'':'none';
+ document.getElementById(ab).classList.toggle('on',id===v)}
+ if(v==='chg')changes()}
+function collapse(){document.querySelectorAll('#tree li.dir>:scope>ul').forEach(u=>u.style.display='none')}
 async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',headers:{...H,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
 async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
 async function changes(){const r=await fetch('/ui/api/changes',{headers:H});const d=await r.json();
  const el=document.getElementById('changes');
- el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):''}
-async function openChanges(p){location.href='/ui/editor?path='+encodeURIComponent(p)+'&diff=1'}
+ el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):'(sin cambios sin commitear)'}
+async function doSearch(){const el=document.getElementById('sres');el.textContent='buscando…';
+ const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});el.textContent=d.results||d.error}
 async function toggleDir(el,p){
  const nested=el.querySelector(':scope>ul');
  if(nested){nested.style.display=nested.style.display==='none'?'':'none';return}
@@ -162,7 +203,7 @@ document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefau
  document.getElementById('tout').textContent=r.output??r.error;
  document.getElementById('tcmd').value='';tree();changes()});
 // Clic en un archivo del panel Changes → abre el archivo en modo diff.
-document.addEventListener('click',e=>{const el=e.target.closest('.chg-file');if(el)openChanges(el.dataset.path)});
+document.addEventListener('click',e=>{const el=e.target.closest('.chg-file');if(el)location.href='/ui/editor?path='+encodeURIComponent(el.dataset.path)+'&diff=1'});
 tree();changes();
 </script>`);
 
