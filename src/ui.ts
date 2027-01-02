@@ -45,6 +45,14 @@ input{padding:7px 10px;color:var(--text);background:var(--bg-input);border:1px s
 input:focus{outline:none;border-color:var(--accent)}
 input::placeholder{color:var(--text-muted)}
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.chg-repo{color:var(--text-strong);font-size:12px;letter-spacing:.5px;margin:10px 0 4px}
+.chg-repo b{color:var(--accent)}
+.chg-file{cursor:pointer;color:var(--text-muted);padding:2px 0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chg-file:hover{color:var(--text-strong)}
+.chg-badge{display:inline-block;min-width:18px;text-align:center;font-size:11px;color:var(--success);border:1px solid var(--border);border-radius:4px;padding:0 2px}
+#tree ul{padding-left:16px}
+/* Al expandir una carpeta se conserva su <li> título y se anida el <ul> de hijos dentro. */
+li.dir>ul{margin:2px 0 2px 8px;border-left:1px solid var(--border)}
 </style></head><body>${body}</body></html>`;
 }
 
@@ -64,15 +72,22 @@ async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',heade
  return r.json()}
 async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
 async function openPath(path,isDir){if(isDir)return;location.href='/ui/editor?path='+encodeURIComponent(path)}
+async function toggleDir(el,p){
+ const nested=el.querySelector(':scope>ul');
+ if(nested){nested.style.display=nested.style.display==='none'?'':'none';return}
+ const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});
+ el.insertAdjacentHTML('beforeend',await r.text())}
 async function doSearch(){const c=document.getElementById('content');c.textContent='buscando…';
  const d=await api('/ui/api/search',{pattern:document.getElementById('q').value});c.textContent=d.results||d.error}
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
- if(el.className==='dir'){const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});el.outerHTML=await r.text();return}
+ if(el.classList.contains('dir'))return toggleDir(el,p);
  openPath(p)});
 tree();
 </script>`);
 
-const EDITOR_PAGE = html(`<nav><div class="toolbar" style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div><div id="tree">cargando…</div></nav>
+const EDITOR_PAGE = html(`<nav><div class="toolbar" style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div>
+<div id="changes">…</div>
+<div id="tree">cargando…</div></nav>
 <main>
  <div class="toolbar"><span id="path" style="color:var(--text-strong)">—</span> <button class="btn-primary" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <button class="btn" id="diff" disabled onclick="showDiff()">Diff</button>
@@ -91,8 +106,17 @@ async function api(p,body){const r=await fetch(p,{method:body?'POST':'GET',heade
  if(r.status===401){alert('Token inválido');localStorage.removeItem('tok');location.reload();throw 0}
  return r.json()}
 async function tree(){const r=await fetch('/ui/api/tree',{headers:H});const d=await r.text();document.getElementById('tree').innerHTML=d}
+async function changes(){const r=await fetch('/ui/api/changes',{headers:H});const d=await r.json();
+ const el=document.getElementById('changes');
+ el.innerHTML=d.repos?.length?d.repos.map(g=>'<div class="chg-repo">CHANGES <b>'+g.repo+'</b></div>'+g.files.map(f=>'<div class="chg-file" data-path="'+f.path+'"><span class="chg-badge">'+f.status+'</span> '+f.path.split('/').pop()+'</div>').join('')).join(''):''}
+async function openChanges(p){location.href='/ui/editor?path='+encodeURIComponent(p)+'&diff=1'}
+async function toggleDir(el,p){
+ const nested=el.querySelector(':scope>ul');
+ if(nested){nested.style.display=nested.style.display==='none'?'':'none';return}
+ const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});
+ el.insertAdjacentHTML('beforeend',await r.text())}
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
- if(el.className==='dir'){const r=await fetch('/ui/api/tree?path='+encodeURIComponent(p),{headers:H});el.outerHTML=await r.text();return}
+ if(el.classList.contains('dir'))return toggleDir(el,p);
  location.href='/ui/editor?path='+encodeURIComponent(p)});
 let editor;
 require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
@@ -107,6 +131,7 @@ require(['vs/editor/editor.main'],async()=>{
   monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
   document.getElementById('save').disabled=false;
   document.getElementById('diff').disabled=false;
+  if(new URLSearchParams(location.search).get('diff'))showDiff();
  }
  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,save);
 });
@@ -133,8 +158,10 @@ async function newDir(){const p=prompt('Ruta de la nueva carpeta:');if(!p)return
 document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefault();
  const r=await api('/ui/api/terminal',{command:document.getElementById('tcmd').value,cwd:document.getElementById('tcwd').value||undefined});
  document.getElementById('tout').textContent=r.output??r.error;
- document.getElementById('tcmd').value='';tree()});
-tree();
+ document.getElementById('tcmd').value='';tree();changes()});
+// Clic en un archivo del panel Changes → abre el archivo en modo diff.
+document.addEventListener('click',e=>{const el=e.target.closest('.chg-file');if(el)openChanges(el.dataset.path)});
+tree();changes();
 </script>`);
 
 const BROWSER_PAGE = html(`<div class="toolbar"><input id="url" style="flex:1" placeholder="https://www.linkedin.com/login"><button class="btn-primary" onclick="go()">Ir</button>
@@ -218,6 +245,29 @@ export function createUiApp(): Hono {
     try {
       const results = await searchText(pattern, { glob, path });
       return c.json({ results });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.get('/ui/api/changes', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    try {
+      const roots = await listDirEntries(config.roots[0]);
+      const repos = [];
+      for (const root of roots) {
+        if (!root.isDir) continue;
+        // git status --porcelain: solo repos con cambios
+        const out = await runTerminal('git status --porcelain', root.path).catch(() => null);
+        if (out === null) continue;
+        const files = out.split('\n').filter(Boolean).map((l) => ({
+          status: l.slice(0, 2).trim(),
+          path: `${root.name}/${l.slice(3).trim()}`,
+        }));
+        if (files.length) repos.push({ repo: root.name, files });
+      }
+      return c.json({ repos });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
       return c.json({ error: message }, 400);
