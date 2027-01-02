@@ -354,7 +354,9 @@ export function createUiApp(): Hono {
 
   // Contenido binario crudo para el visor (imágenes/svg): mime según extensión.
   app.get('/ui/api/raw', async (c) => {
-    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    // token por query: <img src> no puede mandar headers; solo acá para no filtrarlo en logs de otros endpoints
+    const t = c.req.query('t') ?? c.req.header('X-Workspace-MCP-Token');
+    if (!isAuthorizedMcpRequest(t, config.token)) return c.json({ error: 'Unauthorized' }, 401);
     const path = c.req.query('path');
     if (!path) return c.json({ error: 'path requerido' }, 400);
     try {
