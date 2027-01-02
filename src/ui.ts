@@ -139,7 +139,7 @@ const EDITOR_PAGE = html(`<div class="actbar">
 const t=localStorage.getItem('tok')||prompt('Token de acceso:');
 localStorage.setItem('tok',t);
 const H={'X-Workspace-MCP-Token':t};
-const path=new URLSearchParams(location.search).get('path')||'';
+let path=new URLSearchParams(location.search).get('path')||'';
 document.getElementById('path').textContent=path||'(elegí un archivo en el árbol)';
 function setView(v){for(const [id,ab] of [['exp','ab-exp'],['src','ab-src'],['chg','ab-chg']]){
  document.getElementById('v-'+id).style.display=id===v?'':'none';
@@ -162,7 +162,7 @@ async function toggleDir(el,p){
  el.insertAdjacentHTML('beforeend',await r.text())}
 document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset?.path;if(!p)return;
  if(el.classList.contains('dir'))return toggleDir(el,p);
- location.href='/ui/editor?path='+encodeURIComponent(p)});
+ if(ready)return openInPlace(p);pending=p});
 let ctxPath='';
 document.addEventListener('contextmenu',e=>{const el=e.target.closest('[data-path]');const m=document.getElementById('ctxmenu');
  if(!el||!m){m.style.display='none';return}
@@ -171,27 +171,32 @@ document.addEventListener('click',e=>{const m=document.getElementById('ctxmenu')
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('ctxmenu').style.display='none'});
 async function ctxAct(act){document.getElementById('ctxmenu').style.display='none';if(!ctxPath)return;
  const name=ctxPath.split('/').pop();
- if(act==='open')return location.href='/ui/editor?path='+encodeURIComponent(ctxPath);
+ if(act==='open')return openInPlace(ctxPath);
  if(act==='copypath')return navigator.clipboard.writeText(ctxPath);
  if(act==='rename'){const n=prompt('New name:',name);if(!n||n===name)return;const r=await api('/ui/api/rename',{path:ctxPath,name:n});if(r.error)return alert(r.error);return tree()}
  if(act==='delete'){if(!confirm('Delete '+ctxPath+'?'))return;const r=await api('/ui/api/delete',{path:ctxPath});if(r.error)return alert(r.error);if(ctxPath===path)location.href='/ui/editor';return tree()}
  if(act==='cut'||act==='copy'){const r=await api('/ui/api/clipboard',{action:act,path:ctxPath});return alert(r.message||r.error)}
  if(act==='paste'){const r=await api('/ui/api/clipboard',{action:'paste',target:ctxPath});if(r.error)return alert(r.error);return tree()}}
-let editor;
+let editor,ready=false,pending='';
+async function openInPlace(p){
+ path=p;
+ document.getElementById('path').textContent=p;
+ history.replaceState(null,'','/ui/editor?path='+encodeURIComponent(p));
+ const d=await api('/ui/api/file?path='+encodeURIComponent(p));
+ if(d.error){document.getElementById('status').textContent=d.error;return}
+ editor.setValue(d.content);
+ const ext=p.split('.').pop();
+ const langs={ts:'typescript',js:'javascript',json:'json',md:'markdown',css:'css',html:'html',py:'python',sh:'shell',yml:'yaml',yaml:'yaml',sql:'sql'};
+ monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
+ document.getElementById('save').disabled=false;
+ document.getElementById('diff').disabled=false;
+ if(new URLSearchParams(location.search).get('diff'))showDiff();
+}
 require.config({paths:{vs:'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs'}});
 require(['vs/editor/editor.main'],async()=>{
  editor=monaco.editor.create(document.getElementById('editor'),{theme:'vs-dark',automaticLayout:true});
- if(path){
-  const d=await api('/ui/api/file?path='+encodeURIComponent(path));
-  if(d.error){document.getElementById('status').textContent=d.error;return}
-  editor.setValue(d.content);
-  const ext=path.split('.').pop();
-  const langs={ts:'typescript',js:'javascript',json:'json',md:'markdown',css:'css',html:'html',py:'python',sh:'shell',yml:'yaml',yaml:'yaml',sql:'sql'};
-  monaco.editor.setModelLanguage(editor.getModel(),langs[ext]||'plaintext');
-  document.getElementById('save').disabled=false;
-  document.getElementById('diff').disabled=false;
-  if(new URLSearchParams(location.search).get('diff'))showDiff();
- }
+ ready=true;
+ if(pending){openInPlace(pending);pending=''}else if(path)openInPlace(path);
  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,save);
 });
 let diffOn=false,fileModel;
@@ -442,7 +447,7 @@ export function createUiApp(): Hono {
         // colisión en copy: nombre único tipo "file (copy).txt" en vez de fallar
         let d = destAllowed;
         if (await fileExists(d)) {
-          const m = d.match(/^(.*?)(\.[^./]+)?$/)!!;
+          const m = d.match(/^(.*?)(\.[^./]+)?$/)!;
           let i = 2;
           do { d = await resolveAllowed(`${m[1]} (copy${i > 2 ? ' ' + i : ''})${m[2] ?? ''}`, { write: true }); i++; } while (await fileExists(d));
         }
@@ -486,17 +491,17 @@ export function createUiApp(): Hono {
     try {
       const frame = await browserFrame();
       return c.json({ frame });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'error';
-      return c.json({ error: message }, 400);
+    } catch {
+      // Sin página abierta todavía: el cliente muestra el último frame o nada.
+      return c.json({ frame: null });
     }
   });
 
   app.post('/ui/api/browser/input', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    const input = await c.req.json<Parameters<typeof browserInput>[0]>();
+    const action = await c.req.json<{ type: string; x?: number; y?: number; text?: string; key?: string }>();
     try {
-      await browserInput(input);
+      await browserInput(action);
       return c.json({ ok: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
@@ -506,13 +511,8 @@ export function createUiApp(): Hono {
 
   app.post('/ui/api/browser/close', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    try {
-      await browserClose();
-      return c.json({ ok: true });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'error';
-      return c.json({ error: message }, 400);
-    }
+    await browserClose();
+    return c.json({ ok: true });
   });
 
   return app;
