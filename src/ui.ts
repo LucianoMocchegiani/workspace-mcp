@@ -139,8 +139,10 @@ let diffOn=false,fileModel;
 async function showDiff(){
  if(diffOn){editor.setModel(fileModel);diffOn=false;document.getElementById('diff').textContent='Diff';return}
  if(!path)return;
- const repo=path.includes('/')?path.slice(0,path.lastIndexOf('/')):'.';
- const d=await api('/ui/api/diff',{repo});
+ // repo = primer segmento de la ruta; file = ruta relativa al repo para diff puntual
+ const repo=path.split('/')[0];
+ const file=path.includes('/')?path.slice(path.indexOf('/')+1):undefined;
+ const d=await api('/ui/api/diff',{repo,file});
  if(d.error)return document.getElementById('status').textContent=d.error;
  if(!fileModel)fileModel=editor.getModel();
  const m=monaco.editor.createModel(d.diff||'(sin cambios sin commitear)','diff');
@@ -278,9 +280,9 @@ export function createUiApp(): Hono {
 
   app.post('/ui/api/diff', async (c) => {
     if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
-    const { repo } = await c.req.json<{ repo: string }>();
+    const { repo, file } = await c.req.json<{ repo: string; file?: string }>();
     try {
-      const diff = await gitDiff(repo, config.roots);
+      const diff = await gitDiff(repo, config.roots, file);
       return c.json({ diff });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'error';
