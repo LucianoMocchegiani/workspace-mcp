@@ -261,7 +261,9 @@ export function createUiApp(): Hono {
         // git status --porcelain: solo repos con cambios
         const out = await runTerminal('git status --porcelain', root.path).catch(() => null);
         if (out === null) continue;
-        const files = out.split('\n').filter(Boolean).map((l) => ({
+        // runTerminal devuelve output formateado para humanos; el stdout crudo está tras "stdout:"
+        const raw = (out.split('stdout:\n')[1] ?? '').split('stderr:\n')[0];
+        const files = raw.split('\n').filter(Boolean).map((l) => ({
           status: l.slice(0, 2).trim(),
           path: `${root.name}/${l.slice(3).trim()}`,
         }));
