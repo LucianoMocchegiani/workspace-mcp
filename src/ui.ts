@@ -24,7 +24,7 @@ const TREE_PAGE = html(`<nav><div id="tree">cargando…</div></nav>
 <main>
  <p><input id="q" placeholder="buscar texto en el workspace (regex)"><button class="btn" onclick="doSearch()">Buscar</button>
     <button class="btn" onclick="doDiff()">Git diff</button>
-    <a href="/ui/browser" style="margin-left:12px">Navegador remoto →</a></p>
+    <a href="/ui/browser">Navegador remoto →</a></p>
  <pre id="content"></pre>
 </main>
 <script>
@@ -73,6 +73,15 @@ function poll(){setInterval(async()=>{try{
 function evPos(e){const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height}}
 c.addEventListener('click',async e=>{const {x,y}=evPos(e);await api('/ui/api/browser/input',{type:'click',x:Math.round(x),y:Math.round(y)})});
 c.addEventListener('contextmenu',e=>{e.preventDefault();api('/ui/api/browser/input',{type:'key',key:'Enter'})});
+// Reenvío del teclado físico al navegador remoto; ignora los inputs locales (url, prompts) para no duplicar.
+document.addEventListener('keydown',async e=>{
+ const el=document.activeElement;
+ if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable))return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const special=['Enter','Tab','Backspace','Escape','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'];
+ if(special.includes(e.key)){e.preventDefault();await api('/ui/api/browser/input',{type:'key',key:e.key});return}
+ if(e.key.length===1){e.preventDefault();await api('/ui/api/browser/input',{type:'type',text:e.key})}
+});
 async function typeIn(){const text=prompt('Texto a tipear:');if(text)await api('/ui/api/browser/input',{type:'type',text})}
 async function keyIn(){const key=prompt('Tecla (Enter, Tab, Escape, Backspace, ArrowDown…):');if(key)await api('/ui/api/browser/input',{type:'key',key})}
 // Teclado virtual: cada tecla envía su carácter por la API, sin depender del foco de la página.
