@@ -1,7 +1,10 @@
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { Hono } from 'hono';
 import { isAuthorizedMcpRequest } from './auth/mcp-authorization.js';
 import { config } from './config.js';
-import { listDirEntries, readTextFile, searchText, writeTextFile } from './tools.js';
+import { displayPath, resolveAllowed } from './paths.js';
+import { listDirEntries, readTextFile, runTerminal, searchText, writeTextFile } from './tools.js';
 import { browserClose, browserFrame, browserInput, browserNavigate, gitDiff } from './ui-browser.js';
 
 const auth = (c: { req: { header(name: string): string | undefined } }) =>
@@ -48,11 +51,12 @@ document.addEventListener('click',async e=>{const el=e.target;const p=el.dataset
 tree();
 </script>`);
 
-const EDITOR_PAGE = html(`<nav><div id="tree">cargando…</div></nav>
+const EDITOR_PAGE = html(`<nav><div style="padding:4px 0"><button class="btn" onclick="newFile()">＋ Archivo</button> <button class="btn" onclick="newDir()">＋ Carpeta</button></div><div id="tree">cargando…</div></nav>
 <main>
  <p><span id="path">—</span> <button class="btn" id="save" disabled onclick="save()">Guardar (Ctrl+S)</button>
     <a href="/ui">← File browser</a> <span id="status"></span></p>
- <div id="editor" style="height:calc(100vh - 70px)"></div>
+ <div id="editor" style="height:60vh;border-bottom:1px solid #444"></div>
+<div style="padding:4px 12px"><form id="tf" style="display:flex;gap:6px"><input id="tcwd" placeholder="cwd (opcional)" style="width:20%"><input id="tcmd" placeholder="comando…" style="flex:1" autocomplete="off"><button class="btn">Run</button></form><pre id="tout" style="max-height:20vh;overflow:auto;font-size:12px;margin:4px 0"></pre></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
 <script>
@@ -88,6 +92,14 @@ async function save(){
  document.getElementById('status').textContent=r.ok?'guardado ✓':r.error;
  setTimeout(()=>document.getElementById('status').textContent='',2000);
 }
+async function newFile(){const p=prompt('Ruta del nuevo archivo (relativa al workspace):');if(!p)return;
+ const r=await api('/ui/api/new-file',{path:p});if(r.error)return alert(r.error);tree();location.href='/ui/editor?path='+encodeURIComponent(p)}
+async function newDir(){const p=prompt('Ruta de la nueva carpeta:');if(!p)return;
+ const r=await api('/ui/api/new-dir',{path:p});if(r.error)return alert(r.error);tree()}
+document.getElementById('tf').addEventListener('submit',async e=>{e.preventDefault();
+ const r=await api('/ui/api/terminal',{command:document.getElementById('tcmd').value,cwd:document.getElementById('tcwd').value||undefined});
+ document.getElementById('tout').textContent=r.output??r.error;
+ document.getElementById('tcmd').value='';tree()});
 tree();
 </script>`);
 
@@ -199,6 +211,43 @@ export function createUiApp(): Hono {
     } catch (error) {
       const m = error instanceof Error ? error.message : 'error';
       return c.json({ error: m }, 400);
+    }
+  });
+
+  app.post('/ui/api/new-file', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path, content } = await c.req.json<{ path: string; content?: string }>();
+    try {
+      const message = await writeTextFile(path, content ?? '');
+      return c.json({ ok: true, message });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/new-dir', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { path } = await c.req.json<{ path: string }>();
+    try {
+      const dir = await resolveAllowed(path, { write: true });
+      await mkdir(dir, { recursive: true });
+      return c.json({ ok: true, message: `Carpeta creada: ${displayPath(dir)}` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
+    }
+  });
+
+  app.post('/ui/api/terminal', async (c) => {
+    if (!auth(c)) return c.json({ error: 'Unauthorized' }, 401);
+    const { command, cwd } = await c.req.json<{ command: string; cwd?: string }>();
+    try {
+      const output = await runTerminal(command, cwd);
+      return c.json({ ok: true, output });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'error';
+      return c.json({ error: message }, 400);
     }
   });
 
